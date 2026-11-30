@@ -50,6 +50,14 @@ class SecurityController extends Controller
      */
     public function enableTotp(Request $request, TotpService $totpService): RedirectResponse
     {
+        $user = Auth::user();
+        if ($user->isTotpEnabled()) {
+            session()->forget('totp_pending_secret');
+
+            return redirect()->route('security.index')
+                ->with('error', 'A autenticação em duas etapas já está ativada.');
+        }
+
         $request->validate([
             'code' => ['required', 'string', 'size:6'],
         ], [
@@ -67,7 +75,6 @@ class SecurityController extends Controller
             return back()->withErrors(['code' => 'Código de autenticação incorreto. Verifique o horário do seu celular.']);
         }
 
-        $user = Auth::user();
         $user->update([
             'totp_secret' => $pendingSecret,
             'totp_enabled_at' => now(),

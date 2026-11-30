@@ -127,3 +127,46 @@ test('dispara ClassroomListUpdated ao professor criar nova sala de aula', functi
             && $event->broadcastOn()[0]->name === 'private-professor.'.$professor->uuid;
     });
 });
+
+test('clonar avaliação compartilhada replica questões não próprias e isola após revogação', function () {
+    $owner = User::factory()->create(['role' => 'professor', 'status' => 'active']);
+    $cloner = User::factory()->create(['role' => 'professor', 'status' => 'active']);
+
+    $ownerQuestion = Question::create([
+        'user_id' => $owner->id,
+        'prompt' => 'Enunciado original privado',
+        'support_type' => 'text',
+        'correct_option' => 'A',
+    ]);
+    $ownerQuestion->options()->create(['letter' => 'A', 'text' => 'Alternativa A']);
+
+    $assessment = Assessment::create([
+        'user_id' => $owner->id,
+        'title' => 'Avaliação Compartilhada',
+    ]);
+    $assessment->questions()->attach($ownerQuestion->id, ['order' => 1, 'points' => 2.0]);
+
+    $share = $assessment->shares()->create([
+        'user_id' => $cloner->id,
+        'email' => $cloner->email,
+        'permission' => 'view',
+    ]);
+
+    $this->actingAs($cloner)
+        ->post(route('professor.avaliacoes.clone', $assessment))
+        ->assertRedirect(route('professor.avaliacoes.index'));
+
+    $share->delete();
+    $ownerQuestion->update(['prompt' => 'Segredo atualizado após revogação']);
+
+    $clonedAssessment = Assessment::where('user_id', $cloner->id)
+        ->where('title', 'Cópia de Avaliação Compartilhada')
+        ->firstOrFail();
+
+    $clonedQuestion = $clonedAssessment->questions()->with('options')->firstOrFail();
+    expect((int) $clonedQuestion->user_id)->toBe((int) $cloner->id)
+        ->and($clonedQuestion->id)->not->toBe($ownerQuestion->id)
+        ->and($clonedQuestion->prompt)->toBe('Enunciado original privado')
+        ->and($clonedQuestion->options)->toHaveCount(1)
+        ->and($clonedQuestion->options->first()->text)->toBe('Alternativa A');
+});

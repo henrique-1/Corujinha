@@ -138,7 +138,7 @@ Route::middleware(['auth', 'role'])->prefix('seguranca')->name('security.')->gro
     Route::get('/passkey-sugestao', [SecurityController::class, 'passkeySuggestion'])->name('passkey.suggestion');
     Route::get('/', [SecurityController::class, 'index'])->name('index');
     Route::post('/totp/enable', [SecurityController::class, 'enableTotp'])
-        ->middleware('throttle:totp')
+        ->middleware(['password.confirm', 'throttle:totp'])
         ->name('totp.enable');
     Route::post('/totp/disable', [SecurityController::class, 'disableTotp'])
         ->middleware('password.confirm')

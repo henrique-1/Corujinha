@@ -20,7 +20,10 @@ test('usuário ativa autenticação TOTP após fornecer código válido gerado',
     $validCode = $service->calculateCode($secret, (int) floor(time() / 30));
 
     $response = $this->actingAs($user)
-        ->withSession(['totp_pending_secret' => $secret])
+        ->withSession([
+            'totp_pending_secret' => $secret,
+            'auth.password_confirmed_at' => time(),
+        ])
         ->post(route('security.totp.enable'), [
             'code' => $validCode,
         ]);
@@ -81,4 +84,58 @@ test('super-usuário pode desabilitar o TOTP de um professor que perdeu o autent
 
     $professor->refresh();
     expect($professor->isTotpEnabled())->toBeFalse();
+});
+
+test('ativação de TOTP exige confirmação de identidade (password.confirm)', function () {
+    $service = new TotpService;
+    $secret = $service->generateSecret();
+
+    $user = User::factory()->create([
+        'role' => 'professor',
+        'status' => 'active',
+        'totp_secret' => null,
+    ]);
+
+    $validCode = $service->calculateCode($secret, (int) floor(time() / 30));
+
+    $response = $this->actingAs($user)
+        ->withSession(['totp_pending_secret' => $secret])
+        ->post(route('security.totp.enable'), [
+            'code' => $validCode,
+        ]);
+
+    $response->assertRedirect(route('password.confirm'));
+
+    $user->refresh();
+    expect($user->isTotpEnabled())->toBeFalse();
+});
+
+test('ativação de TOTP não sobrescreve segredo já ativo', function () {
+    $service = new TotpService;
+    $existingSecret = $service->generateSecret();
+    $newSecret = $service->generateSecret();
+
+    $user = User::factory()->create([
+        'role' => 'professor',
+        'status' => 'active',
+        'totp_secret' => $existingSecret,
+        'totp_enabled_at' => now(),
+    ]);
+
+    $validNewCode = $service->calculateCode($newSecret, (int) floor(time() / 30));
+
+    $response = $this->actingAs($user)
+        ->withSession([
+            'totp_pending_secret' => $newSecret,
+            'auth.password_confirmed_at' => time(),
+        ])
+        ->post(route('security.totp.enable'), [
+            'code' => $validNewCode,
+        ]);
+
+    $response->assertRedirect(route('security.index'));
+    $response->assertSessionHas('error');
+
+    $user->refresh();
+    expect($user->totp_secret)->toBe($existingSecret);
 });

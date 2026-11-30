@@ -116,10 +116,30 @@ class AssessmentShareController extends Controller
             'academic_period' => $avaliacao->academic_period,
         ]);
 
-        $originalQuestions = $avaliacao->questions()->withPivot(['order', 'points'])->get();
+        $originalQuestions = $avaliacao->questions()
+            ->with('options')
+            ->withPivot(['order', 'points'])
+            ->get();
 
         foreach ($originalQuestions as $question) {
-            $newAssessment->questions()->attach($question->id, [
+            if ((int) $question->user_id === (int) $currentUser->id) {
+                $targetQuestionId = $question->id;
+            } else {
+                $clonedQuestion = $question->replicate(['uuid', 'created_at', 'updated_at']);
+                $clonedQuestion->user_id = $currentUser->id;
+                $clonedQuestion->folder_id = null;
+                $clonedQuestion->save();
+
+                foreach ($question->options as $option) {
+                    $clonedOption = $option->replicate(['created_at', 'updated_at']);
+                    $clonedOption->question_id = $clonedQuestion->id;
+                    $clonedOption->save();
+                }
+
+                $targetQuestionId = $clonedQuestion->id;
+            }
+
+            $newAssessment->questions()->attach($targetQuestionId, [
                 'order' => $question->pivot->order,
                 'points' => $question->pivot->points,
             ]);
