@@ -41,7 +41,12 @@
                                     <div class="w-8 h-8 rounded-xl bg-royal-purple-100 text-royal-purple-800 flex items-center justify-center">
                                         <x-lucide-folder class="w-4 h-4" />
                                     </div>
-                                    @if($folder->visibility === 'shared')
+                                    @if($folder->visibility === 'public')
+                                        <span class="px-2 py-0.5 rounded-full text-[10px] font-bold font-heading bg-emerald-100 text-emerald-800 border border-emerald-200 inline-flex items-center gap-1">
+                                            <x-lucide-globe class="w-3 h-3" />
+                                            <span>Pública</span>
+                                        </span>
+                                    @elseif($folder->visibility === 'shared')
                                         <span class="px-2 py-0.5 rounded-full text-[10px] font-bold font-heading bg-indigo-50 text-indigo-700 border border-indigo-200">
                                             Compartilhada
                                         </span>
@@ -113,6 +118,68 @@
                                         <span>Clonar</span>
                                     </button>
                                 </form>
+                            </div>
+                        </div>
+                    @endforeach
+                </div>
+            </div>
+        @endif
+
+        {{-- Seção de Pastas Públicas da Comunidade --}}
+        @if(($publicFolders ?? collect())->isNotEmpty())
+            <div class="space-y-3">
+                <div class="flex items-center justify-between">
+                    <h2 class="text-xs font-extrabold font-heading text-cloud-burst-950 uppercase tracking-wider flex items-center gap-2">
+                        <x-lucide-globe class="w-4 h-4 text-emerald-700" />
+                        <span>Pastas Públicas da Comunidade</span>
+                    </h2>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+                    @foreach($publicFolders as $pFolder)
+                        <div class="bg-emerald-50/40 rounded-2xl p-4 border border-emerald-200 hover:border-emerald-400 shadow-xs hover:shadow-sm transition flex flex-col justify-between space-y-3">
+                            <div class="space-y-2">
+                                <div class="flex items-center justify-between gap-2">
+                                    <div class="w-8 h-8 rounded-xl bg-emerald-100 text-emerald-800 flex items-center justify-center">
+                                        <x-lucide-folder-open class="w-4 h-4" />
+                                    </div>
+                                    <span class="px-2 py-0.5 rounded-full text-[10px] font-bold font-heading bg-emerald-100 text-emerald-800 border border-emerald-200 inline-flex items-center gap-1">
+                                        <x-lucide-globe class="w-3 h-3" />
+                                        <span>Pública</span>
+                                    </span>
+                                </div>
+                                <a href="{{ route('professor.pastas.show', $pFolder) }}" class="block font-bold font-heading text-cloud-burst-950 hover:text-royal-purple-800 text-sm leading-snug">
+                                    {{ $pFolder->name }}
+                                </a>
+                                @if($pFolder->description)
+                                    <p class="text-xs text-cloud-burst-600 line-clamp-2">{{ $pFolder->description }}</p>
+                                @endif
+                                <div class="flex items-center gap-2 pt-0.5">
+                                    <x-user-avatar :user="$pFolder->user" :name="$pFolder->user->name" :email="$pFolder->user->email" size="xs" />
+                                    <span class="text-[11px] text-cloud-burst-700 font-medium truncate">{{ $pFolder->user->name }}</span>
+                                </div>
+                            </div>
+
+                            <div class="pt-2 border-t border-emerald-100 flex items-center justify-between text-xs gap-2">
+                                <span class="text-cloud-burst-600 font-medium">
+                                    <b>{{ $pFolder->questions_count }}</b> questão(ões)
+                                </span>
+                                <div class="flex items-center gap-2.5">
+                                    <a href="{{ route('professor.pastas.show', $pFolder) }}" class="font-bold text-emerald-800 hover:underline">
+                                        Visualizar
+                                    </a>
+                                    <form action="{{ route('professor.pastas.clone', $pFolder) }}" method="POST" class="inline"
+                                          data-confirm="Clonar esta pasta pública para sua conta? Todas as perguntas serão copiadas para você editar."
+                                          data-confirm-title="Clonar Pasta Pública"
+                                          data-confirm-ok="Clonar"
+                                          data-confirm-tone="primary">
+                                        @csrf
+                                        <button type="submit" class="cursor-pointer font-bold text-royal-purple-800 hover:underline flex items-center gap-1" title="Clonar para minha conta">
+                                            <x-lucide-copy class="w-3.5 h-3.5" />
+                                            <span>Clonar</span>
+                                        </button>
+                                    </form>
+                                </div>
                             </div>
                         </div>
                     @endforeach

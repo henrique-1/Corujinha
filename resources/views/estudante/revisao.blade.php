@@ -53,7 +53,11 @@
             </div>
         </div>
 
-        <form id="review-form" action="{{ route('estudante.concluir_revisao', $classroom->code) }}" method="POST" class="space-y-8">
+        <form id="review-form" action="{{ route('estudante.concluir_revisao', $classroom->code) }}" method="POST" class="space-y-8"
+              data-confirm="Atenção: Você está na etapa de Revisão Coletiva! Tire todas as suas dúvidas com o professor antes de concluir o teste. Após confirmar, suas respostas serão enviadas definitivamente e não poderão mais ser alteradas. Deseja concluir agora?"
+              data-confirm-title="Revisão Coletiva · Confirmar Conclusão"
+              data-confirm-ok="Sim, Concluir Revisão"
+              data-confirm-tone="primary">
             @csrf
 
             @foreach($questions as $idx => $q)

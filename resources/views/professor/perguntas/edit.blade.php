@@ -5,12 +5,23 @@
                 <x-lucide-arrow-left class="w-3.5 h-3.5" />
                 <span>Voltar para o Banco de Perguntas</span>
             </a>
-            <h1 class="text-2xl font-extrabold font-heading text-cloud-burst-950 tracking-tight">
-                Editar Pergunta Pedagógica
-            </h1>
-            <p class="text-sm text-cloud-burst-700 mt-1">
-                Atualize o conteúdo, pistas esperadas, alternativas e devolutivas pedagógicas
-            </p>
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                    <h1 class="text-2xl font-extrabold font-heading text-cloud-burst-950 tracking-tight">
+                        Editar Pergunta Pedagógica
+                    </h1>
+                    <p class="text-sm text-cloud-burst-700 mt-1">
+                        Atualize o conteúdo, pistas esperadas, alternativas e devolutivas pedagógicas
+                    </p>
+                </div>
+                @if($question->isOwner(auth()->user()) || auth()->user()->isSuperUser())
+                    <button type="button" onclick="document.getElementById('modal-share-pergunta-{{ $question->id }}').classList.remove('hidden')"
+                            class="cursor-pointer inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white hover:bg-magnolia-50 text-cloud-burst-950 border border-magnolia-300 font-bold font-heading text-xs shadow-2xs transition shrink-0 self-start sm:self-center">
+                        <x-lucide-share-2 class="w-4 h-4 text-royal-purple-800" />
+                        <span>Compartilhar ({{ $question->shares->count() }})</span>
+                    </button>
+                @endif
+            </div>
         </div>
 
         <form action="{{ route('professor.perguntas.update', $question) }}" method="POST" enctype="multipart/form-data" class="space-y-6">
@@ -196,7 +207,59 @@
                 </div>
             </div>
 
-            {{-- Bloco 3: Configuração de Marca-Texto & Devolutivas de Comando/Pistas (Exibido apenas em Língua Portuguesa) --}}
+            @php
+                $currentPortugueseSubtype = old('portuguese_subtype');
+                if (! $currentPortugueseSubtype) {
+                    if ($question->isEssay()) {
+                        $currentPortugueseSubtype = 'essay';
+                    } elseif (! $question->require_command_highlight && ! $question->require_clue_highlight && empty($question->expected_commands) && empty($question->expected_clues)) {
+                        $currentPortugueseSubtype = 'simple_choice';
+                    } else {
+                        $currentPortugueseSubtype = 'descriptors';
+                    }
+                }
+            @endphp
+
+            {{-- Seletor de Subcategoria exclusivo para Língua Portuguesa --}}
+            <div id="portuguese-subtype-selector" class="hidden bg-royal-purple-50/80 rounded-2xl p-5 border border-royal-purple-200 shadow-xs space-y-3">
+                <div class="flex items-center justify-between flex-wrap gap-2">
+                    <span class="text-xs font-bold font-heading text-cloud-burst-950 uppercase tracking-wider block">
+                        Tipo de Questão (Língua Portuguesa)
+                    </span>
+                    <span class="text-xs px-2.5 py-0.5 rounded-full bg-royal-purple-100 text-royal-purple-800 font-bold font-heading">
+                        Escolha a abordagem pedagógica
+                    </span>
+                </div>
+                <input type="hidden" id="essay_answer_type_input" name="answer_type" value="essay" disabled>
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <label class="cursor-pointer flex items-start gap-3 p-3.5 bg-white rounded-xl border border-magnolia-300 hover:border-royal-purple-600 transition shadow-2xs">
+                        <input type="radio" name="portuguese_subtype" value="descriptors" {{ $currentPortugueseSubtype === 'descriptors' ? 'checked' : '' }}
+                               class="mt-0.5 text-royal-purple-800 focus:ring-royal-purple-600" onchange="applyAreaMode()">
+                        <div>
+                            <span class="text-xs font-bold font-heading text-cloud-burst-950 block">Descritores (Atual)</span>
+                            <span class="text-[11px] text-cloud-burst-600">Marca-texto de comando/pistas, alternativas A–E e justificativa.</span>
+                        </div>
+                    </label>
+                    <label class="cursor-pointer flex items-start gap-3 p-3.5 bg-white rounded-xl border border-magnolia-300 hover:border-royal-purple-600 transition shadow-2xs">
+                        <input type="radio" name="portuguese_subtype" value="simple_choice" {{ $currentPortugueseSubtype === 'simple_choice' ? 'checked' : '' }}
+                               class="mt-0.5 text-royal-purple-800 focus:ring-royal-purple-600" onchange="applyAreaMode()">
+                        <div>
+                            <span class="text-xs font-bold font-heading text-cloud-burst-950 block">Alternativas simples</span>
+                            <span class="text-[11px] text-cloud-burst-600">Múltipla escolha padrão (A–E) sem marca-texto obrigatório.</span>
+                        </div>
+                    </label>
+                    <label class="cursor-pointer flex items-start gap-3 p-3.5 bg-white rounded-xl border border-magnolia-300 hover:border-royal-purple-600 transition shadow-2xs">
+                        <input type="radio" name="portuguese_subtype" value="essay" {{ $currentPortugueseSubtype === 'essay' ? 'checked' : '' }}
+                               class="mt-0.5 text-royal-purple-800 focus:ring-royal-purple-600" onchange="applyAreaMode()">
+                        <div>
+                            <span class="text-xs font-bold font-heading text-cloud-burst-950 block">Dissertativas</span>
+                            <span class="text-[11px] text-cloud-burst-600">O aluno redige a resposta em editor de texto formatado.</span>
+                        </div>
+                    </label>
+                </div>
+            </div>
+
+            {{-- Bloco 3: Configuração de Marca-Texto & Devolutivas de Comando/Pistas (Exibido apenas em Língua Portuguesa - Descritores) --}}
             <div id="bloco-marca-texto" class="bg-white rounded-2xl p-6 border border-magnolia-200 shadow-xs space-y-5">
                 <h2 class="text-base font-bold font-heading text-cloud-burst-950 flex items-center gap-2">
                     <span class="w-6 h-6 rounded-full bg-royal-purple-100 text-royal-purple-800 inline-flex items-center justify-center text-xs">3</span>
@@ -413,14 +476,45 @@
                     </div>
                 </div>
 
+                {{-- Bloco para Dissertativa (Língua Portuguesa) --}}
+                <div id="bloco-dissertativa" class="hidden bg-white rounded-2xl p-6 border border-magnolia-200 shadow-xs space-y-4">
+                    <h2 class="text-base font-bold font-heading text-cloud-burst-950 flex items-center gap-2">
+                        <span class="w-6 h-6 rounded-full bg-royal-purple-100 text-royal-purple-800 inline-flex items-center justify-center text-xs">3</span>
+                        <span>Resposta Dissertativa do Estudante</span>
+                    </h2>
+                    <div class="p-4 rounded-xl bg-royal-purple-50/70 border border-royal-purple-200 text-xs text-royal-purple-950 space-y-1">
+                        <p class="font-bold font-heading">Como funciona para o estudante:</p>
+                        <p>O estudante visualizará o Título, Corpo do Texto de Apoio, Imagem de Apoio e Enunciado cadastrados acima, e responderá em um editor de texto dissertativo com formatação (Corpo, Título, Subtítulo, alinhamentos, negrito, itálico, sublinhado e taxado).</p>
+                    </div>
+                    <div>
+                        <label for="essay_expected_answer_explanation" class="block text-xs font-bold font-heading text-cloud-burst-950 uppercase tracking-wider mb-1.5">
+                            Critérios de Correção / Expectativa de Resposta (Opcional · Uso do Professor)
+                        </label>
+                        <textarea id="essay_expected_answer_explanation" name="expected_answer_explanation" rows="3" disabled
+                                  placeholder="Descreva os pontos esperados na resposta dissertativa para auxiliar na correção..."
+                                  class="w-full px-4 py-2.5 text-sm border border-magnolia-300 rounded-xl focus:border-royal-purple-800 focus:outline-none">{{ old('expected_answer_explanation', $question->expected_answer_explanation) }}</textarea>
+                    </div>
+                </div>
+
                 {{-- Bloco para Alternativas (A a E) --}}
                 <div id="bloco-alternativas" class="bg-white rounded-2xl p-6 border border-magnolia-200 shadow-xs space-y-6">
-                    <div class="flex items-center justify-between">
+                    <div class="flex items-center justify-between flex-wrap gap-2">
                         <h2 class="text-base font-bold font-heading text-cloud-burst-950 flex items-center gap-2">
                             <span class="w-6 h-6 rounded-full bg-royal-purple-100 text-royal-purple-800 inline-flex items-center justify-center text-xs">4</span>
                             <span>Alternativas e Devolutivas Pedagógicas (A a E)</span>
                         </h2>
                         <span class="text-xs text-cloud-burst-700 font-medium">Marque a bolinha da alternativa correta</span>
+                    </div>
+
+                    <div id="bloco-justificativa-alternativas" class="hidden">
+                        <label class="flex items-start gap-3 p-3.5 border border-magnolia-200 rounded-xl bg-magnolia-50/50 hover:bg-magnolia-50 cursor-pointer">
+                            <input type="checkbox" id="require_justification_checkbox" name="require_justification" value="1" {{ old('require_justification', $question->require_justification) ? 'checked' : '' }}
+                                   class="mt-0.5 rounded text-royal-purple-800 focus:ring-royal-purple-600">
+                            <div>
+                                <span class="text-xs font-bold font-heading text-cloud-burst-950 block">Habilitar justificativa obrigatória para o aluno</span>
+                                <span class="text-[11px] text-cloud-burst-700">Quando marcado, o estudante deverá justificar por escrito a alternativa escolhida.</span>
+                            </div>
+                        </label>
                     </div>
 
                     @php
@@ -649,26 +743,67 @@
                 }
 
                 const blocoMarcaTexto = document.getElementById('bloco-marca-texto');
+                const portugueseSubtypeSelector = document.getElementById('portuguese-subtype-selector');
+                const essayAnswerTypeInput = document.getElementById('essay_answer_type_input');
+                const blocoDissertativa = document.getElementById('bloco-dissertativa');
+                const essayExplanationInput = document.getElementById('essay_expected_answer_explanation');
+                const mathExplanationInput = document.getElementById('expected_answer_explanation');
                 const mathAnswerTypeSelector = document.getElementById('math-answer-type-selector');
                 const blocoRespostaDireta = document.getElementById('bloco-resposta-direta');
                 const blocoAlternativas = document.getElementById('bloco-alternativas');
+                const blocoJustificativa = document.getElementById('bloco-justificativa-alternativas');
                 const mathToolbars = document.querySelectorAll('.math-only-toolbar');
 
                 const optionInputs = document.querySelectorAll('.option-text-input');
                 const optionRadios = document.querySelectorAll('.option-correct-radio');
                 const expectedAnswerInput = document.getElementById('expected_answer');
 
+                if (essayAnswerTypeInput) essayAnswerTypeInput.disabled = true;
+                if (essayExplanationInput) essayExplanationInput.disabled = true;
+                if (mathExplanationInput) mathExplanationInput.disabled = false;
+
                 if (mode === 'portuguese') {
-                    if (blocoMarcaTexto) blocoMarcaTexto.classList.remove('hidden');
+                    if (portugueseSubtypeSelector) portugueseSubtypeSelector.classList.remove('hidden');
                     if (mathAnswerTypeSelector) mathAnswerTypeSelector.classList.add('hidden');
                     if (blocoRespostaDireta) blocoRespostaDireta.classList.add('hidden');
-                    if (blocoAlternativas) blocoAlternativas.classList.remove('hidden');
                     mathToolbars.forEach(el => el.classList.add('hidden'));
-
-                    optionInputs.forEach(i => i.setAttribute('required', 'required'));
-                    optionRadios.forEach(r => r.setAttribute('required', 'required'));
+                    document.querySelectorAll('.math-option-toolbar').forEach(el => el.classList.add('hidden'));
                     if (expectedAnswerInput) expectedAnswerInput.removeAttribute('required');
+
+                    const ptSubtypeRadio = document.querySelector('input[name="portuguese_subtype"]:checked');
+                    const ptSubtype = ptSubtypeRadio ? ptSubtypeRadio.value : 'descriptors';
+
+                    if (ptSubtype === 'essay') {
+                        if (blocoMarcaTexto) blocoMarcaTexto.classList.add('hidden');
+                        if (blocoAlternativas) blocoAlternativas.classList.add('hidden');
+                        if (blocoJustificativa) blocoJustificativa.classList.add('hidden');
+                        if (blocoDissertativa) blocoDissertativa.classList.remove('hidden');
+                        if (essayAnswerTypeInput) essayAnswerTypeInput.disabled = false;
+                        if (essayExplanationInput) essayExplanationInput.disabled = false;
+                        if (mathExplanationInput) mathExplanationInput.disabled = true;
+
+                        optionInputs.forEach(i => i.removeAttribute('required'));
+                        optionRadios.forEach(r => r.removeAttribute('required'));
+                    } else if (ptSubtype === 'simple_choice') {
+                        if (blocoMarcaTexto) blocoMarcaTexto.classList.add('hidden');
+                        if (blocoDissertativa) blocoDissertativa.classList.add('hidden');
+                        if (blocoAlternativas) blocoAlternativas.classList.remove('hidden');
+                        if (blocoJustificativa) blocoJustificativa.classList.remove('hidden');
+
+                        optionInputs.forEach(i => i.setAttribute('required', 'required'));
+                        optionRadios.forEach(r => r.setAttribute('required', 'required'));
+                    } else {
+                        if (blocoMarcaTexto) blocoMarcaTexto.classList.remove('hidden');
+                        if (blocoDissertativa) blocoDissertativa.classList.add('hidden');
+                        if (blocoAlternativas) blocoAlternativas.classList.remove('hidden');
+                        if (blocoJustificativa) blocoJustificativa.classList.add('hidden');
+
+                        optionInputs.forEach(i => i.setAttribute('required', 'required'));
+                        optionRadios.forEach(r => r.setAttribute('required', 'required'));
+                    }
                 } else if (mode === 'math') {
+                    if (portugueseSubtypeSelector) portugueseSubtypeSelector.classList.add('hidden');
+                    if (blocoDissertativa) blocoDissertativa.classList.add('hidden');
                     if (blocoMarcaTexto) blocoMarcaTexto.classList.add('hidden');
                     if (mathAnswerTypeSelector) mathAnswerTypeSelector.classList.remove('hidden');
                     mathToolbars.forEach(el => el.classList.remove('hidden'));
@@ -679,6 +814,7 @@
                     if (answerType === 'direct_input') {
                         if (blocoRespostaDireta) blocoRespostaDireta.classList.remove('hidden');
                         if (blocoAlternativas) blocoAlternativas.classList.add('hidden');
+                        if (blocoJustificativa) blocoJustificativa.classList.add('hidden');
                         document.querySelectorAll('.math-option-toolbar').forEach(el => el.classList.add('hidden'));
 
                         optionInputs.forEach(i => i.removeAttribute('required'));
@@ -687,6 +823,7 @@
                     } else {
                         if (blocoRespostaDireta) blocoRespostaDireta.classList.add('hidden');
                         if (blocoAlternativas) blocoAlternativas.classList.remove('hidden');
+                        if (blocoJustificativa) blocoJustificativa.classList.remove('hidden');
                         document.querySelectorAll('.math-option-toolbar').forEach(el => el.classList.remove('hidden'));
 
                         optionInputs.forEach(i => i.setAttribute('required', 'required'));
@@ -698,11 +835,14 @@
                         window.MathHelper.updateSupportMathPreview();
                     }
                 } else {
-                    // Outras disciplinas: sem marca-texto, com alternativas A-E
+                    // Outras disciplinas: sem marca-texto, com alternativas A-E e opção de justificativa
+                    if (portugueseSubtypeSelector) portugueseSubtypeSelector.classList.add('hidden');
+                    if (blocoDissertativa) blocoDissertativa.classList.add('hidden');
                     if (blocoMarcaTexto) blocoMarcaTexto.classList.add('hidden');
                     if (mathAnswerTypeSelector) mathAnswerTypeSelector.classList.add('hidden');
                     if (blocoRespostaDireta) blocoRespostaDireta.classList.add('hidden');
                     if (blocoAlternativas) blocoAlternativas.classList.remove('hidden');
+                    if (blocoJustificativa) blocoJustificativa.classList.remove('hidden');
                     mathToolbars.forEach(el => el.classList.add('hidden'));
                     document.querySelectorAll('.math-option-toolbar').forEach(el => el.classList.add('hidden'));
 
@@ -748,4 +888,108 @@
             applyAreaMode();
         });
     </script>
+
+    @if($question->isOwner(auth()->user()) || auth()->user()->isSuperUser())
+        <div id="modal-share-pergunta-{{ $question->id }}" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-cloud-burst-950/60 backdrop-blur-xs">
+            <div class="bg-white rounded-3xl max-w-lg w-full p-6 shadow-2xl border border-magnolia-200 space-y-5 animate-scale-in">
+                <div class="flex items-center justify-between">
+                    <div class="flex items-center gap-2">
+                        <x-lucide-share-2 class="w-5 h-5 text-royal-purple-800" />
+                        <h3 class="text-lg font-extrabold font-heading text-cloud-burst-950">Compartilhar Pergunta</h3>
+                    </div>
+                    <button type="button" onclick="document.getElementById('modal-share-pergunta-{{ $question->id }}').classList.add('hidden')"
+                            class="cursor-pointer text-cloud-burst-400 hover:text-cloud-burst-700 p-1">
+                        <x-lucide-x class="w-5 h-5" />
+                    </button>
+                </div>
+
+                <div>
+                    <h4 class="text-xs font-bold font-heading text-royal-purple-950 line-clamp-2">{{ $question->prompt }}</h4>
+                    <p class="text-xs text-cloud-burst-700 mt-1">
+                        Convide outros professores informando o e-mail deles. Se o professor não tiver cadastro, enviaremos um convite por e-mail com acesso automático à questão.
+                    </p>
+                </div>
+
+                <form action="{{ route('professor.perguntas.share', $question) }}" method="POST" class="space-y-3 p-4 bg-royal-purple-50/40 rounded-2xl border border-royal-purple-100">
+                    @csrf
+                    <div>
+                        <label for="share_email_edit_{{ $question->id }}" class="block text-xs font-bold font-heading text-cloud-burst-950 uppercase tracking-wider mb-1">
+                            E-mail do Professor
+                        </label>
+                        <input id="share_email_edit_{{ $question->id }}" name="email" type="email" required placeholder="professor@escola.com"
+                               class="w-full px-3.5 py-2.5 text-xs border border-magnolia-300 rounded-xl focus:border-royal-purple-800 focus:outline-none bg-white">
+                    </div>
+
+                    <div class="flex items-center justify-between gap-3">
+                        <div class="grow">
+                            <label for="share_permission_edit_{{ $question->id }}" class="block text-xs font-bold font-heading text-cloud-burst-950 uppercase tracking-wider mb-1">
+                                Permissão de Acesso
+                            </label>
+                            <select id="share_permission_edit_{{ $question->id }}" name="permission" class="w-full px-3.5 py-2 text-xs border border-magnolia-300 rounded-xl focus:border-royal-purple-800 focus:outline-none bg-white font-bold">
+                                <option value="view">Apenas Visualizar (Pode Clonar para seu banco)</option>
+                                <option value="edit">Pode Editar (Modificar a questão original)</option>
+                            </select>
+                        </div>
+                        <div class="shrink-0 self-end">
+                            <button type="submit" class="cursor-pointer px-4 py-2.5 bg-royal-purple-800 hover:bg-royal-purple-900 text-white font-bold font-heading text-xs rounded-xl shadow-2xs transition">
+                                Enviar Convite
+                            </button>
+                        </div>
+                    </div>
+                </form>
+
+                <div class="space-y-2">
+                    <span class="block text-xs font-bold font-heading text-cloud-burst-900 uppercase tracking-wider">
+                        Professores com Acesso ({{ $question->shares->count() }})
+                    </span>
+
+                    @if($question->shares->isEmpty())
+                        <p class="text-xs text-cloud-burst-600 italic py-2">Esta pergunta ainda não foi compartilhada com ninguém.</p>
+                    @else
+                        <div class="divide-y divide-magnolia-100 max-h-48 overflow-y-auto">
+                            @foreach($question->shares as $share)
+                                <div class="py-2.5 flex items-center justify-between gap-3 text-xs">
+                                    <div class="flex items-center gap-2.5 grow min-w-0">
+                                        <x-user-avatar :user="$share->user" :name="$share->user?->name ?? 'Professor Convidado'" :email="$share->email" size="sm" />
+                                        <div class="grow min-w-0">
+                                            <div class="font-bold text-cloud-burst-950 truncate">{{ $share->user?->name ?? 'Professor Convidado' }}</div>
+                                            <div class="text-[11px] text-cloud-burst-600 truncate">{{ $share->email }}</div>
+                                            <div class="text-[10px] mt-0.5">
+                                                @if($share->permission === 'edit')
+                                                    <span class="text-emerald-700 font-bold">Pode Editar</span>
+                                                @else
+                                                    <span class="text-amber-700 font-bold">Apenas Visualização</span>
+                                                @endif
+                                                @if($share->user && $share->user->status === 'pending')
+                                                    · <span class="text-indigo-600 font-medium">Convite pendente</span>
+                                                @endif
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <form action="{{ route('professor.perguntas.share.destroy', [$question, $share]) }}" method="POST"
+                                          data-confirm="Revogar o acesso deste professor a esta pergunta?"
+                                          data-confirm-title="Revogar Acesso"
+                                          data-confirm-ok="Revogar"
+                                          data-confirm-tone="danger">
+                                        @csrf
+                                        @method('DELETE')
+                                        <button type="submit" class="cursor-pointer text-xs text-rose-600 hover:text-rose-800 font-bold hover:underline">
+                                            Remover
+                                        </button>
+                                    </form>
+                                </div>
+                            @endforeach
+                        </div>
+                    @endif
+                </div>
+
+                <div class="pt-2 text-right">
+                    <button type="button" onclick="document.getElementById('modal-share-pergunta-{{ $question->id }}').classList.add('hidden')"
+                            class="cursor-pointer px-4 py-2 border border-magnolia-300 rounded-xl text-xs font-bold font-heading text-cloud-burst-800 hover:bg-magnolia-50 transition">
+                        Fechar
+                    </button>
+                </div>
+            </div>
+        </div>
+    @endif
 </x-layouts.admin>

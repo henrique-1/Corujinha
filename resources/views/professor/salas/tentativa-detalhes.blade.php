@@ -132,19 +132,26 @@
                                     @endif
                                 </span>
                             @endif
-                            @if($changedAnswer)
-                                <span class="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-bold font-heading bg-sky-blue-100 text-sky-blue-950 border border-sky-blue-300">
-                                    <x-lucide-refresh-cw class="w-3.5 h-3.5 text-sky-blue-800" />
-                                    <span>Alterou de {{ $initialLetter }} para {{ $reviewedLetter }}</span>
-                                </span>
-                            @elseif($reviewedLetter)
-                                <span class="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-bold font-heading bg-gray-100 text-gray-800 border border-gray-300">
-                                    <x-lucide-check class="w-3.5 h-3.5 text-gray-600" />
-                                    <span>Manteve a Resposta {{ $initialLetter }}</span>
-                                </span>
+                            @if(! $q->isEssay() && ! $q->isDirectInput())
+                                @if($changedAnswer)
+                                    <span class="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-bold font-heading bg-sky-blue-100 text-sky-blue-950 border border-sky-blue-300">
+                                        <x-lucide-refresh-cw class="w-3.5 h-3.5 text-sky-blue-800" />
+                                        <span>Alterou de {{ $initialLetter }} para {{ $reviewedLetter }}</span>
+                                    </span>
+                                @elseif($reviewedLetter)
+                                    <span class="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-bold font-heading bg-gray-100 text-gray-800 border border-gray-300">
+                                        <x-lucide-check class="w-3.5 h-3.5 text-gray-600" />
+                                        <span>Manteve a Resposta {{ $initialLetter }}</span>
+                                    </span>
+                                @endif
                             @endif
 
-                            @if($isCorrectFinal)
+                            @if($q->isEssay() && ! $ans?->is_manually_graded)
+                                <span class="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-bold font-heading bg-amber-100 text-amber-900 border border-amber-300">
+                                    <x-lucide-clock class="w-3.5 h-3.5 text-amber-700" />
+                                    <span>Aguardando Correção</span>
+                                </span>
+                            @elseif($isCorrectFinal)
                                 <span class="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-bold font-heading bg-emerald-100 text-emerald-800 border border-emerald-300">
                                     <x-lucide-check-circle class="w-3.5 h-3.5 text-emerald-600" />
                                     <span>Acertou</span>
@@ -189,7 +196,14 @@
                             <p class="text-sm font-bold font-heading text-cloud-burst-950" data-math>{{ $q->prompt }}</p>
                         </div>
 
-                        @if($q->isDirectInput())
+                        @if($q->isEssay())
+                            <div class="mt-2 text-xs bg-royal-purple-50/70 p-3 rounded-xl border border-royal-purple-200">
+                                <span class="text-cloud-burst-700 font-bold block mb-1">Questão Dissertativa (Correção Manual)</span>
+                                @if($q->expected_answer_explanation)
+                                    <p class="text-[11px] text-cloud-burst-700 mt-1"><b>Critérios / Expectativa do Professor:</b> {{ $q->expected_answer_explanation }}</p>
+                                @endif
+                            </div>
+                        @elseif($q->isDirectInput())
                             <div class="mt-2 text-xs bg-royal-purple-50/70 p-3 rounded-xl border border-royal-purple-200">
                                 <span class="text-cloud-burst-700 font-bold block mb-1">Gabarito / Resposta Esperada (Fórmula ou Valor):</span>
                                 <span class="font-bold text-royal-purple-900 bg-white px-2.5 py-1 rounded-lg border border-royal-purple-200 inline-block font-mono text-sm" data-math>${{ $q->expected_answer }}$</span>
@@ -217,7 +231,28 @@
                     </div>
 
                     {{-- Histórico de Respostas Comparadas --}}
-                    @if($q->isDirectInput())
+                    @if($q->isEssay())
+                        <div class="bg-magnolia-50/70 p-5 rounded-2xl border border-magnolia-200 space-y-4">
+                            <div class="flex items-center justify-between flex-wrap gap-2">
+                                <span class="text-xs font-extrabold font-heading text-cloud-burst-950 uppercase tracking-wider">
+                                    Resposta Dissertativa do Estudante
+                                </span>
+                                <span class="px-2.5 py-1 rounded-lg text-xs font-bold font-heading {{ $isCorrectFinal ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-900' }}">
+                                    Pontos Atribuídos: {{ number_format($ans?->score ?? 0, 1, ',', '.') }} / {{ number_format($q->pivot?->points ?? 1.0, 1, ',', '.') }}
+                                </span>
+                            </div>
+
+                            <div class="bg-white p-5 rounded-xl border border-magnolia-200">
+                                @if($ans?->initial_answer)
+                                    <div class="rich-text-content text-sm text-cloud-burst-950 leading-relaxed">
+                                        {!! \App\Services\RichTextSanitizer::toEssayHtml($ans->initial_answer) !!}
+                                    </div>
+                                @else
+                                    <span class="text-xs text-cloud-burst-500 italic">O aluno não enviou resposta dissertativa.</span>
+                                @endif
+                            </div>
+                        </div>
+                    @elseif($q->isDirectInput())
                         <div class="bg-magnolia-50/70 p-5 rounded-2xl border border-magnolia-200 space-y-4">
                             <div class="flex items-center justify-between flex-wrap gap-2">
                                 <span class="text-xs font-extrabold font-heading text-cloud-burst-950 uppercase tracking-wider">
@@ -328,25 +363,14 @@
 
                             <form action="{{ route('professor.salas.respostas.corrigir', [$classroom, $attempt, $ans]) }}" method="POST" class="space-y-3">
                                 @csrf
-                                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                                    <div>
-                                        <label class="block text-[11px] font-bold text-cloud-burst-900 mb-1">
-                                            Pontuação (Máx: {{ number_format($q->pivot?->points ?? 1.0, 1, ',', '.') }}):
-                                        </label>
-                                        <input type="number" step="0.1" min="0" max="{{ $q->pivot?->points ?? 1.0 }}" name="manual_score"
-                                               value="{{ old('manual_score', $ans->manual_score !== null ? $ans->manual_score : $ans->score) }}"
-                                               class="w-full px-3 py-1.5 text-xs rounded-xl border border-gray-300 focus:border-royal-purple-600 focus:ring-1 focus:ring-royal-purple-600 bg-white" required>
-                                    </div>
-                                    <div>
-                                        <label class="block text-[11px] font-bold text-cloud-burst-900 mb-1">
-                                            Status da Correção:
-                                        </label>
-                                        <select name="is_correct" class="w-full px-3 py-1.5 text-xs rounded-xl border border-gray-300 focus:border-royal-purple-600 focus:ring-1 focus:ring-royal-purple-600 bg-white" required>
-                                            <option value="correct" {{ ($ans->is_correct_final ?? $ans->is_correct_initial) ? 'selected' : '' }}>Correta (Pontuação Total)</option>
-                                            <option value="partial" {{ ($ans->is_manually_graded && $ans->manual_score > 0 && !($ans->is_correct_final ?? $ans->is_correct_initial)) ? 'selected' : '' }}>Parcial (Pontuação Parcial)</option>
-                                            <option value="incorrect" {{ (!($ans->is_correct_final ?? $ans->is_correct_initial) && (!$ans->is_manually_graded || $ans->manual_score == 0)) ? 'selected' : '' }}>Incorreta (Zerada)</option>
-                                        </select>
-                                    </div>
+                                @php $maxQPoints = (float) ($q->pivot?->points ?? 1.0); @endphp
+                                <div>
+                                    <label class="block text-[11px] font-bold text-cloud-burst-900 mb-1">
+                                        Pontuação (0 a {{ number_format($maxQPoints, 1, ',', '.') }} · 0 = Errada, entre 0 e {{ number_format($maxQPoints, 1, ',', '.') }} = Parcial, {{ number_format($maxQPoints, 1, ',', '.') }} = Correta):
+                                    </label>
+                                    <input type="number" step="0.1" min="0" max="{{ $maxQPoints }}" name="manual_score"
+                                           value="{{ old('manual_score', $ans->manual_score !== null ? $ans->manual_score : $ans->score) }}"
+                                           class="w-full sm:w-56 px-3 py-1.5 text-xs rounded-xl border border-gray-300 focus:border-royal-purple-600 focus:ring-1 focus:ring-royal-purple-600 bg-white" required>
                                 </div>
                                 <div>
                                     <label class="block text-[11px] font-bold text-cloud-burst-900 mb-1">

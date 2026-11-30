@@ -77,6 +77,12 @@ class QuestionController extends Controller
             $q->where('user_id', $user->id)
                 ->orWhere('email', mb_strtolower($user->email));
         })->withCount('questions')->with(['user', 'shares' => fn ($q) => $q->where('user_id', $user->id)->orWhere('email', mb_strtolower($user->email))])->latest()->get();
+        $publicFolders = QuestionFolder::where('visibility', 'public')
+            ->where('user_id', '!=', $user->id)
+            ->withCount('questions')
+            ->with('user')
+            ->latest()
+            ->get();
 
         return view('professor.perguntas.index', compact(
             'questions',
@@ -84,6 +90,7 @@ class QuestionController extends Controller
             'gradeLevels',
             'myFolders',
             'sharedFolders',
+            'publicFolders',
             'tab',
             'myQuestionsCount',
             'sharedQuestionsCount'
@@ -125,20 +132,7 @@ class QuestionController extends Controller
         $gradeLevel = GradeLevel::findOrCreateSimilar($validated['grade_level'] ?? null);
         $focusPayload = $this->resolveFocusPayload($request, $validated);
 
-        $area = mb_strtolower(trim($validated['area'] ?? ''));
-        $isMath = str_contains($area, 'matemát') || str_contains($area, 'matemat');
-        $isPortuguese = $area !== '' && (str_contains($area, 'portugu') || str_contains($area, 'língua portuguesa'));
-        $answerType = ($isMath && ($validated['answer_type'] ?? '') === 'direct_input')
-            ? 'direct_input'
-            : 'multiple_choice';
-
-        $requireCommandHighlight = $isPortuguese
-            ? $request->boolean('require_command_highlight', true)
-            : false;
-
-        $requireClueHighlight = $isPortuguese
-            ? $request->boolean('require_clue_highlight', true)
-            : false;
+        $answerConfig = $this->resolveAnswerConfiguration($request, $validated);
 
         $question = Question::create([
             'user_id' => Auth::id(),
@@ -146,8 +140,8 @@ class QuestionController extends Controller
             'focus' => $focusPayload['focus'],
             'focus_terms' => $focusPayload['focus_terms'],
             'area' => $validated['area'] ?? null,
-            'answer_type' => $answerType,
-            'expected_answer' => $answerType === 'direct_input' ? ($validated['expected_answer'] ?? null) : null,
+            'answer_type' => $answerConfig['answer_type'],
+            'expected_answer' => $answerConfig['answer_type'] === 'direct_input' ? ($validated['expected_answer'] ?? null) : null,
             'expected_answer_explanation' => $validated['expected_answer_explanation'] ?? null,
             'expected_answer_image_path' => $expectedAnswerImagePath,
             'grade_level' => $gradeLevel,
@@ -157,16 +151,17 @@ class QuestionController extends Controller
             'support_text' => $supportText,
             'support_image_path' => $imagePath,
             'prompt' => $validated['prompt'],
-            'require_command_highlight' => $requireCommandHighlight,
-            'require_clue_highlight' => $requireClueHighlight,
-            'expected_commands' => $isPortuguese ? ($validated['expected_commands'] ?? null) : null,
-            'command_feedback' => $isPortuguese ? ($validated['command_feedback'] ?? null) : null,
-            'expected_clues' => $isPortuguese ? ($validated['expected_clues'] ?? null) : null,
-            'clue_feedback' => $isPortuguese ? ($validated['clue_feedback'] ?? null) : null,
-            'correct_option' => $answerType === 'direct_input' ? null : ($validated['correct_option'] ?? null),
+            'require_command_highlight' => $answerConfig['require_command_highlight'],
+            'require_clue_highlight' => $answerConfig['require_clue_highlight'],
+            'require_justification' => $answerConfig['require_justification'],
+            'expected_commands' => $answerConfig['is_portuguese_descriptors'] ? ($validated['expected_commands'] ?? null) : null,
+            'command_feedback' => $answerConfig['is_portuguese_descriptors'] ? ($validated['command_feedback'] ?? null) : null,
+            'expected_clues' => $answerConfig['is_portuguese_descriptors'] ? ($validated['expected_clues'] ?? null) : null,
+            'clue_feedback' => $answerConfig['is_portuguese_descriptors'] ? ($validated['clue_feedback'] ?? null) : null,
+            'correct_option' => $answerConfig['answer_type'] === 'multiple_choice' ? ($validated['correct_option'] ?? null) : null,
         ]);
 
-        if ($answerType === 'multiple_choice' && ! empty($validated['options'])) {
+        if ($answerConfig['answer_type'] === 'multiple_choice' && ! empty($validated['options'])) {
             foreach ($validated['options'] as $opt) {
                 QuestionOption::create([
                     'question_id' => $question->id,
@@ -174,6 +169,17 @@ class QuestionController extends Controller
                     'text' => $opt['text'],
                     'feedback' => $opt['feedback'] ?? null,
                 ]);
+            }
+        }
+
+        if (! empty($validated['pending_shares'])) {
+            foreach ($validated['pending_shares'] as $pendingShare) {
+                QuestionShareController::grantShareAccess(
+                    $question,
+                    $pendingShare['email'],
+                    $pendingShare['permission'],
+                    Auth::user()
+                );
             }
         }
 
@@ -187,7 +193,7 @@ class QuestionController extends Controller
     public function edit(Question $pergunta): View
     {
         $this->authorizeQuestion($pergunta);
-        $pergunta->load('options');
+        $pergunta->load(['options', 'shares.user']);
 
         $suggestedAreas = TeachingArea::orderBy('name')->pluck('name');
         $suggestedGradeLevels = GradeLevel::orderBy('id')->pluck('name');
@@ -244,28 +250,15 @@ class QuestionController extends Controller
         $gradeLevel = GradeLevel::findOrCreateSimilar($validated['grade_level'] ?? null);
         $focusPayload = $this->resolveFocusPayload($request, $validated);
 
-        $area = mb_strtolower(trim($validated['area'] ?? ''));
-        $isMath = str_contains($area, 'matemát') || str_contains($area, 'matemat');
-        $isPortuguese = $area !== '' && (str_contains($area, 'portugu') || str_contains($area, 'língua portuguesa'));
-        $answerType = ($isMath && ($validated['answer_type'] ?? '') === 'direct_input')
-            ? 'direct_input'
-            : 'multiple_choice';
-
-        $requireCommandHighlight = $isPortuguese
-            ? $request->boolean('require_command_highlight', true)
-            : false;
-
-        $requireClueHighlight = $isPortuguese
-            ? $request->boolean('require_clue_highlight', true)
-            : false;
+        $answerConfig = $this->resolveAnswerConfiguration($request, $validated);
 
         $pergunta->update([
             'folder_id' => $folderId,
             'focus' => $focusPayload['focus'],
             'focus_terms' => $focusPayload['focus_terms'],
             'area' => $validated['area'] ?? null,
-            'answer_type' => $answerType,
-            'expected_answer' => $answerType === 'direct_input' ? ($validated['expected_answer'] ?? null) : null,
+            'answer_type' => $answerConfig['answer_type'],
+            'expected_answer' => $answerConfig['answer_type'] === 'direct_input' ? ($validated['expected_answer'] ?? null) : null,
             'expected_answer_explanation' => $validated['expected_answer_explanation'] ?? null,
             'expected_answer_image_path' => $expectedAnswerImagePath,
             'grade_level' => $gradeLevel,
@@ -275,16 +268,17 @@ class QuestionController extends Controller
             'support_text' => $supportText,
             'support_image_path' => $imagePath,
             'prompt' => $validated['prompt'],
-            'require_command_highlight' => $requireCommandHighlight,
-            'require_clue_highlight' => $requireClueHighlight,
-            'expected_commands' => $isPortuguese ? ($validated['expected_commands'] ?? null) : null,
-            'command_feedback' => $isPortuguese ? ($validated['command_feedback'] ?? null) : null,
-            'expected_clues' => $isPortuguese ? ($validated['expected_clues'] ?? null) : null,
-            'clue_feedback' => $isPortuguese ? ($validated['clue_feedback'] ?? null) : null,
-            'correct_option' => $answerType === 'direct_input' ? null : ($validated['correct_option'] ?? null),
+            'require_command_highlight' => $answerConfig['require_command_highlight'],
+            'require_clue_highlight' => $answerConfig['require_clue_highlight'],
+            'require_justification' => $answerConfig['require_justification'],
+            'expected_commands' => $answerConfig['is_portuguese_descriptors'] ? ($validated['expected_commands'] ?? null) : null,
+            'command_feedback' => $answerConfig['is_portuguese_descriptors'] ? ($validated['command_feedback'] ?? null) : null,
+            'expected_clues' => $answerConfig['is_portuguese_descriptors'] ? ($validated['expected_clues'] ?? null) : null,
+            'clue_feedback' => $answerConfig['is_portuguese_descriptors'] ? ($validated['clue_feedback'] ?? null) : null,
+            'correct_option' => $answerConfig['answer_type'] === 'multiple_choice' ? ($validated['correct_option'] ?? null) : null,
         ]);
 
-        if ($answerType === 'direct_input') {
+        if ($answerConfig['answer_type'] !== 'multiple_choice') {
             $pergunta->options()->delete();
         } elseif (! empty($validated['options'])) {
             foreach ($validated['options'] as $opt) {
@@ -398,7 +392,7 @@ class QuestionController extends Controller
     private function canViewSupportImage(Question $question): bool
     {
         $user = Auth::user();
-        if ($user && $user->isActive() && ($user->id === $question->user_id || $user->isSuperAdmin())) {
+        if ($user && $user->isActive() && $question->canView($user)) {
             return true;
         }
 
@@ -440,7 +434,9 @@ class QuestionController extends Controller
     {
         $area = mb_strtolower(trim((string) $request->input('area', '')));
         $isMath = str_contains($area, 'matemát') || str_contains($area, 'matemat');
+        $isPortuguese = $area !== '' && (str_contains($area, 'portugu') || str_contains($area, 'língua portuguesa'));
         $answerType = $request->input('answer_type', 'multiple_choice');
+        $portugueseSubtype = $request->input('portuguese_subtype', 'descriptors');
 
         $rules = [
             'focus' => ['nullable', 'string', 'max:1000'],
@@ -448,7 +444,8 @@ class QuestionController extends Controller
             'focus_terms.*' => ['string', 'max:255'],
             'folder_id' => ['nullable'],
             'area' => ['nullable', 'string', 'max:100'],
-            'answer_type' => ['nullable', 'in:multiple_choice,direct_input'],
+            'answer_type' => ['nullable', 'in:multiple_choice,direct_input,essay'],
+            'portuguese_subtype' => ['nullable', 'in:descriptors,simple_choice,essay'],
             'grade_level' => ['nullable', 'string', 'max:100'],
             'time_limit_seconds' => ['nullable', 'integer', 'min:30', 'max:3600'],
             'support_title' => ['nullable', 'string', 'max:255'],
@@ -462,14 +459,23 @@ class QuestionController extends Controller
             'remove_expected_answer_image' => ['nullable', 'boolean'],
             'require_command_highlight' => ['nullable', 'boolean'],
             'require_clue_highlight' => ['nullable', 'boolean'],
+            'require_justification' => ['nullable', 'boolean'],
             'expected_commands' => ['nullable', 'string'],
             'command_feedback' => ['nullable', 'string'],
             'expected_clues' => ['nullable', 'string'],
             'clue_feedback' => ['nullable', 'string'],
+            'pending_shares' => ['nullable', 'array'],
+            'pending_shares.*.email' => ['required', 'email', 'max:255'],
+            'pending_shares.*.permission' => ['required', 'in:view,edit'],
         ];
+
+        $isEssay = $isPortuguese && ($answerType === 'essay' || $portugueseSubtype === 'essay');
 
         if ($isMath && $answerType === 'direct_input') {
             $rules['expected_answer'] = ['required', 'string', 'max:2000'];
+            $rules['correct_option'] = ['nullable'];
+            $rules['options'] = ['nullable', 'array'];
+        } elseif ($isEssay) {
             $rules['correct_option'] = ['nullable'];
             $rules['options'] = ['nullable', 'array'];
         } else {
@@ -492,6 +498,68 @@ class QuestionController extends Controller
             'correct_option.required' => 'Selecione qual alternativa é o gabarito correto.',
             'options.*.text.required' => 'Preencha o texto de todas as 5 alternativas (A até E).',
         ]);
+    }
+
+    /**
+     * Resolve o tipo de resposta e exigências pedagógicas conforme área e subcategoria.
+     *
+     * @param  array<string, mixed>  $validated
+     * @return array{answer_type: string, require_command_highlight: bool, require_clue_highlight: bool, require_justification: bool, is_portuguese_descriptors: bool}
+     */
+    private function resolveAnswerConfiguration(Request $request, array $validated): array
+    {
+        $area = mb_strtolower(trim((string) ($validated['area'] ?? '')));
+        $isMath = str_contains($area, 'matemát') || str_contains($area, 'matemat');
+        $isPortuguese = $area !== '' && (str_contains($area, 'portugu') || str_contains($area, 'língua portuguesa'));
+
+        if ($isMath && ($validated['answer_type'] ?? '') === 'direct_input') {
+            return [
+                'answer_type' => 'direct_input',
+                'require_command_highlight' => false,
+                'require_clue_highlight' => false,
+                'require_justification' => false,
+                'is_portuguese_descriptors' => false,
+            ];
+        }
+
+        if ($isPortuguese) {
+            $subtype = $validated['portuguese_subtype'] ?? null;
+            if ($subtype === 'essay' || ($validated['answer_type'] ?? '') === 'essay') {
+                return [
+                    'answer_type' => 'essay',
+                    'require_command_highlight' => false,
+                    'require_clue_highlight' => false,
+                    'require_justification' => false,
+                    'is_portuguese_descriptors' => false,
+                ];
+            }
+
+            if ($subtype === 'simple_choice') {
+                return [
+                    'answer_type' => 'multiple_choice',
+                    'require_command_highlight' => false,
+                    'require_clue_highlight' => false,
+                    'require_justification' => $request->boolean('require_justification', false),
+                    'is_portuguese_descriptors' => false,
+                ];
+            }
+
+            return [
+                'answer_type' => 'multiple_choice',
+                'require_command_highlight' => $request->boolean('require_command_highlight', true),
+                'require_clue_highlight' => $request->boolean('require_clue_highlight', true),
+                'require_justification' => true,
+                'is_portuguese_descriptors' => true,
+            ];
+        }
+
+        return [
+            'answer_type' => 'multiple_choice',
+            'require_command_highlight' => false,
+            'require_clue_highlight' => false,
+            'require_justification' => $request->boolean('require_justification', false),
+            'is_portuguese_descriptors' => false,
+        ];
     }
 
     private function resolveSupportType(?string $supportTitle, ?string $supportText, ?string $imagePath): string

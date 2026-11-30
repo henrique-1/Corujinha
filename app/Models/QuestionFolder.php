@@ -46,9 +46,14 @@ class QuestionFolder extends Model
         return (int) $this->user_id === (int) $user->id;
     }
 
+    public function isPublic(): bool
+    {
+        return $this->visibility === 'public';
+    }
+
     public function canView(User $user): bool
     {
-        if ($this->isOwner($user)) {
+        if ($this->isOwner($user) || $this->isPublic()) {
             return true;
         }
 

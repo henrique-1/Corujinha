@@ -485,14 +485,22 @@ class ClassroomController extends Controller
             abort(404);
         }
 
+        $assessmentQuestion = $sala->assessment?->questions()
+            ->where('questions.id', $resposta->question_id)
+            ->first();
+        $maxPoints = (float) ($assessmentQuestion?->pivot?->points ?? 1.0);
+
         $validated = $request->validate([
-            'manual_score' => ['required', 'numeric', 'min:0', 'max:100'],
-            'is_correct' => ['required', 'in:correct,partial,incorrect'],
+            'manual_score' => ['required', 'numeric', 'min:0', "max:{$maxPoints}"],
             'teacher_comment' => ['nullable', 'string', 'max:2000'],
+        ], [
+            'manual_score.required' => 'Informe a pontuação da questão.',
+            'manual_score.min' => 'A pontuação não pode ser negativa.',
+            'manual_score.max' => "A pontuação máxima para esta questão é {$maxPoints}.",
         ]);
 
-        $score = (float) $validated['manual_score'];
-        $isCorrect = $validated['is_correct'] === 'correct' || ($validated['is_correct'] === 'partial' && $score > 0);
+        $score = round(min($maxPoints, max(0.0, (float) $validated['manual_score'])), 2);
+        $isCorrect = $score >= ($maxPoints - 0.0001);
 
         $resposta->update([
             'is_manually_graded' => true,

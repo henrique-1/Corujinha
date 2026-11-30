@@ -31,6 +31,7 @@ class Question extends Model
         'prompt',
         'require_command_highlight',
         'require_clue_highlight',
+        'require_justification',
         'expected_commands',
         'command_feedback',
         'expected_clues',
@@ -60,6 +61,7 @@ class Question extends Model
         return [
             'require_command_highlight' => 'boolean',
             'require_clue_highlight' => 'boolean',
+            'require_justification' => 'boolean',
             'time_limit_seconds' => 'integer',
             'focus_terms' => 'array',
         ];
@@ -223,6 +225,9 @@ class Question extends Model
                     $sq->where('user_id', $user->id)
                         ->orWhere('email', mb_strtolower($user->email));
                 })
+                ->orWhereHas('folder', function ($fq) {
+                    $fq->where('visibility', 'public');
+                })
                 ->orWhereHas('folder.shares', function ($fq) use ($user) {
                     $fq->where('user_id', $user->id)
                         ->orWhere('email', mb_strtolower($user->email));
@@ -306,9 +311,14 @@ class Question extends Model
         return ($this->answer_type ?? 'multiple_choice') === 'direct_input';
     }
 
+    public function isEssay(): bool
+    {
+        return ($this->answer_type ?? 'multiple_choice') === 'essay';
+    }
+
     public function isMultipleChoice(): bool
     {
-        return ! $this->isDirectInput();
+        return ! $this->isDirectInput() && ! $this->isEssay();
     }
 
     public function isMathArea(): bool
@@ -340,7 +350,8 @@ class Question extends Model
             'time_limit_seconds' => (int) ($this->time_limit_seconds ?? 180),
             'require_command_highlight' => (bool) $this->require_command_highlight,
             'require_clue_highlight' => (bool) $this->require_clue_highlight,
-            'options' => $this->options->map(fn (QuestionOption $opt): array => [
+            'require_justification' => (bool) ($this->require_justification ?? true),
+            'options' => $this->isEssay() ? [] : $this->options->map(fn (QuestionOption $opt): array => [
                 'letter' => $opt->letter,
                 'text' => $opt->text,
             ])->values()->all(),

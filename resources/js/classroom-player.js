@@ -6,6 +6,7 @@
 
 import { getSelectionOffsets, renderHtmlWithHighlights } from './html-highlight';
 import { openConfirmDialog } from './dialog-modal';
+import { initEssayEditor } from './rich-text-editor';
 
 export function initClassroomPlayer() {
     const config = window.__CLASSROOM_DATA__;
@@ -15,6 +16,18 @@ export function initClassroomPlayer() {
 
     const DATA = config.questions;
     const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content');
+
+    let essayEditor = null;
+    if (document.getElementById('essay-editor')) {
+        essayEditor = initEssayEditor({
+            onChange: (html) => {
+                const cur = state();
+                if (cur) {
+                    cur.answer = html;
+                }
+            },
+        });
+    }
 
     const fresh = (q) => {
         const timeLimit = (q.time_limit_seconds || 180) * 1000;
@@ -517,43 +530,76 @@ export function initClassroomPlayer() {
         // Textos e Imagem
         renderAllTargets();
 
-        // Alternativas
-        const optionsEl = $('options');
-        if (optionsEl) {
-            optionsEl.innerHTML = '';
-            (q.options || []).forEach((opt) => {
-                const isSelected = s.answer === opt.letter;
-                const label = document.createElement('label');
-                label.className = `flex items-start gap-3 p-3.5 rounded-xl border cursor-pointer transition select-text ${
-                    isSelected ? 'border-brand-purple bg-purple-50/60 shadow-xs' : 'border-gray-200 hover:border-purple-200 hover:bg-gray-50/50'
-                }`;
+        const answerType = q.answer_type || 'multiple_choice';
+        const mcContainer = $('multiple-choice-container');
+        const diContainer = $('direct-input-container');
+        const essayContainer = $('essay-input-container');
+        const reasonContainer = $('reason-container');
 
-                label.innerHTML = `
-                    <input type="radio" name="opt_choice" value="${opt.letter}" ${isSelected ? 'checked' : ''} class="mt-1 text-brand-purple focus:ring-brand-purple w-4 h-4">
-                    <div class="grow">
-                        <span class="font-extrabold text-sm text-gray-900 mr-1">${opt.letter})</span>
-                        <span class="text-sm text-gray-800">${esc(opt.text)}</span>
-                    </div>
-                `;
+        if (mcContainer) mcContainer.classList.toggle('hidden', answerType !== 'multiple_choice');
+        if (diContainer) diContainer.classList.toggle('hidden', answerType !== 'direct_input');
+        if (essayContainer) essayContainer.classList.toggle('hidden', answerType !== 'essay');
 
-                label.querySelector('input').onchange = () => {
-                    s.answer = opt.letter;
-                    render();
-                };
-
-                optionsEl.appendChild(label);
-            });
-        }
-
-        // Justificativa
-        const reasonEl = $('reason');
-        if (reasonEl) {
-            if (reasonEl.value !== s.reason) {
-                reasonEl.value = s.reason;
+        if (answerType === 'essay') {
+            if (essayEditor) {
+                const targetHtml = s.answer || '';
+                if (essayEditor.getHTML() !== targetHtml) {
+                    essayEditor.commands.setContent(targetHtml, false);
+                }
             }
-            reasonEl.oninput = (e) => {
-                s.reason = e.target.value;
-            };
+        } else if (answerType === 'direct_input') {
+            const directAnswerEl = $('direct-answer');
+            if (directAnswerEl) {
+                if (directAnswerEl.value !== s.answer) {
+                    directAnswerEl.value = s.answer || '';
+                }
+                directAnswerEl.oninput = (e) => {
+                    s.answer = e.target.value;
+                };
+            }
+        } else {
+            // Alternativas
+            const optionsEl = $('options');
+            if (optionsEl) {
+                optionsEl.innerHTML = '';
+                (q.options || []).forEach((opt) => {
+                    const isSelected = s.answer === opt.letter;
+                    const label = document.createElement('label');
+                    label.className = `flex items-start gap-3 p-3.5 rounded-xl border cursor-pointer transition select-text ${
+                        isSelected ? 'border-brand-purple bg-purple-50/60 shadow-xs' : 'border-gray-200 hover:border-purple-200 hover:bg-gray-50/50'
+                    }`;
+
+                    label.innerHTML = `
+                        <input type="radio" name="opt_choice" value="${opt.letter}" ${isSelected ? 'checked' : ''} class="mt-1 text-brand-purple focus:ring-brand-purple w-4 h-4">
+                        <div class="grow">
+                            <span class="font-extrabold text-sm text-gray-900 mr-1">${opt.letter})</span>
+                            <span class="text-sm text-gray-800">${esc(opt.text)}</span>
+                        </div>
+                    `;
+
+                    label.querySelector('input').onchange = () => {
+                        s.answer = opt.letter;
+                        render();
+                    };
+
+                    optionsEl.appendChild(label);
+                });
+            }
+
+            // Justificativa
+            const requireJustification = q.require_justification !== false;
+            if (reasonContainer) {
+                reasonContainer.classList.toggle('hidden', !requireJustification);
+            }
+            const reasonEl = $('reason');
+            if (reasonEl) {
+                if (reasonEl.value !== s.reason) {
+                    reasonEl.value = s.reason;
+                }
+                reasonEl.oninput = (e) => {
+                    s.reason = e.target.value;
+                };
+            }
         }
 
         // Botão Concluir
@@ -586,32 +632,50 @@ export function initClassroomPlayer() {
         const s = state();
 
         if (!isTimeout) {
-            // 1. Validação da Alternativa
-            if (!s.answer) {
-                toast('Selecione uma das alternativas (A, B, C, D ou E).');
-                return false;
-            }
+            const answerType = q.answer_type || 'multiple_choice';
 
-            // 2. Validação da Justificativa
-            if (!s.reason.trim()) {
-                toast('Preencha a justificativa da alternativa escolhida.');
-                $('reason')?.focus();
-                return false;
-            }
+            if (answerType === 'essay') {
+                const plainText = (essayEditor ? essayEditor.getText() : (s.answer || '').replace(/<[^>]*>/g, '')).trim();
+                if (!plainText) {
+                    toast('Digite a sua resposta dissertativa antes de avançar.');
+                    essayEditor?.commands.focus();
+                    return false;
+                }
+            } else if (answerType === 'direct_input') {
+                if (!String(s.answer || '').trim()) {
+                    toast('Digite a sua resposta para a questão.');
+                    $('direct-answer')?.focus();
+                    return false;
+                }
+            } else {
+                // 1. Validação da Alternativa
+                if (!s.answer) {
+                    toast('Selecione uma das alternativas (A, B, C, D ou E).');
+                    return false;
+                }
 
-            // 3. Validação de Marca-Texto de Comando
-            const markers = s.markers || [];
-            const hasCommandMarker = markers.some((m) => m.kind === 'command');
-            if (q.require_command_highlight && !hasCommandMarker) {
-                toast('Atenção: Você deve destacar o comando da questão com o Marca-Texto Amarelo antes de avançar.');
-                return false;
-            }
+                // 2. Validação da Justificativa (apenas quando habilitada)
+                const requireJustification = q.require_justification !== false;
+                if (requireJustification && !s.reason.trim()) {
+                    toast('Preencha a justificativa da alternativa escolhida.');
+                    $('reason')?.focus();
+                    return false;
+                }
 
-            // 4. Validação de Marca-Texto de Pistas
-            const hasClueMarker = markers.some((m) => m.kind === 'evidence');
-            if (q.require_clue_highlight && !hasClueMarker) {
-                toast('Atenção: Você deve destacar as pistas no texto de apoio com o Marca-Texto Azul antes de avançar.');
-                return false;
+                // 3. Validação de Marca-Texto de Comando
+                const markers = s.markers || [];
+                const hasCommandMarker = markers.some((m) => m.kind === 'command');
+                if (q.require_command_highlight && !hasCommandMarker) {
+                    toast('Atenção: Você deve destacar o comando da questão com o Marca-Texto Amarelo antes de avançar.');
+                    return false;
+                }
+
+                // 4. Validação de Marca-Texto de Pistas
+                const hasClueMarker = markers.some((m) => m.kind === 'evidence');
+                if (q.require_clue_highlight && !hasClueMarker) {
+                    toast('Atenção: Você deve destacar as pistas no texto de apoio com o Marca-Texto Azul antes de avançar.');
+                    return false;
+                }
             }
         }
 

@@ -166,6 +166,72 @@
                                 </div>
                             </div>
                         </div>
+
+                        {{-- Modo Dissertativa (Língua Portuguesa): Editor de Texto Formatado --}}
+                        <div id="essay-input-container" class="hidden space-y-3">
+                            <div class="flex items-center justify-between flex-wrap gap-2">
+                                <label class="text-sm font-bold font-heading text-cloud-burst-950 block">
+                                    Sua Resposta Dissertativa <span class="text-shocking-pink-600">*</span>
+                                </label>
+                                <span class="text-[11px] font-medium text-cloud-burst-600">
+                                    Use a barra abaixo para formatar título, subtítulo, alinhamento e estilo
+                                </span>
+                            </div>
+
+                            <div class="border border-magnolia-300 rounded-2xl overflow-hidden bg-white shadow-2xs focus-within:border-royal-purple-800 transition">
+                                <div id="essay-toolbar" class="flex flex-wrap items-center gap-1.5 p-2.5 bg-magnolia-50 border-b border-magnolia-200">
+                                    {{-- Tipo de Texto: Corpo / Título / Subtítulo --}}
+                                    <select id="essay-block-type" aria-label="Tipo de texto"
+                                            class="cursor-pointer h-8 px-2.5 text-xs font-bold font-heading bg-white text-cloud-burst-900 border border-magnolia-300 rounded-lg focus:border-royal-purple-800 focus:outline-none">
+                                        <option value="paragraph">Corpo</option>
+                                        <option value="h1">Título</option>
+                                        <option value="h2">Subtítulo</option>
+                                    </select>
+
+                                    <span class="w-px h-5 bg-magnolia-300 mx-0.5"></span>
+
+                                    {{-- Estilos de Texto --}}
+                                    <button type="button" data-essay-action="bold" title="Negrito"
+                                            class="cursor-pointer w-8 h-8 inline-flex items-center justify-center rounded-lg border border-magnolia-300 bg-white text-cloud-burst-800 text-xs font-extrabold hover:bg-magnolia-100 transition">
+                                        B
+                                    </button>
+                                    <button type="button" data-essay-action="italic" title="Itálico"
+                                            class="cursor-pointer w-8 h-8 inline-flex items-center justify-center rounded-lg border border-magnolia-300 bg-white text-cloud-burst-800 text-xs italic font-serif font-bold hover:bg-magnolia-100 transition">
+                                        I
+                                    </button>
+                                    <button type="button" data-essay-action="underline" title="Sublinhado"
+                                            class="cursor-pointer w-8 h-8 inline-flex items-center justify-center rounded-lg border border-magnolia-300 bg-white text-cloud-burst-800 text-xs underline font-bold hover:bg-magnolia-100 transition">
+                                        U
+                                    </button>
+                                    <button type="button" data-essay-action="strike" title="Taxado"
+                                            class="cursor-pointer w-8 h-8 inline-flex items-center justify-center rounded-lg border border-magnolia-300 bg-white text-cloud-burst-800 text-xs line-through font-bold hover:bg-magnolia-100 transition">
+                                        S
+                                    </button>
+
+                                    <span class="w-px h-5 bg-magnolia-300 mx-0.5"></span>
+
+                                    {{-- Alinhamentos --}}
+                                    <button type="button" data-essay-align="left" title="Alinhar à esquerda"
+                                            class="cursor-pointer w-8 h-8 inline-flex items-center justify-center rounded-lg border border-magnolia-300 bg-white text-cloud-burst-800 hover:bg-magnolia-100 transition">
+                                        <x-lucide-align-left class="w-4 h-4" />
+                                    </button>
+                                    <button type="button" data-essay-align="center" title="Centralizar"
+                                            class="cursor-pointer w-8 h-8 inline-flex items-center justify-center rounded-lg border border-magnolia-300 bg-white text-cloud-burst-800 hover:bg-magnolia-100 transition">
+                                        <x-lucide-align-center class="w-4 h-4" />
+                                    </button>
+                                    <button type="button" data-essay-align="right" title="Alinhar à direita"
+                                            class="cursor-pointer w-8 h-8 inline-flex items-center justify-center rounded-lg border border-magnolia-300 bg-white text-cloud-burst-800 hover:bg-magnolia-100 transition">
+                                        <x-lucide-align-right class="w-4 h-4" />
+                                    </button>
+                                    <button type="button" data-essay-align="justify" title="Justificar"
+                                            class="cursor-pointer w-8 h-8 inline-flex items-center justify-center rounded-lg border border-magnolia-300 bg-white text-cloud-burst-800 hover:bg-magnolia-100 transition">
+                                        <x-lucide-align-justify class="w-4 h-4" />
+                                    </button>
+                                </div>
+
+                                <div id="essay-editor" class="bg-white"></div>
+                            </div>
+                        </div>
                     </article>
                 </div>
             </div>

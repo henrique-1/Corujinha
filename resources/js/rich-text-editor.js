@@ -1,6 +1,40 @@
-import { Editor } from '@tiptap/core';
+import { Editor, Extension } from '@tiptap/core';
 import StarterKit from '@tiptap/starter-kit';
 import { normalizeTextToHtml } from './html-highlight';
+
+const EssayTextAlign = Extension.create({
+    name: 'essayTextAlign',
+    addGlobalAttributes() {
+        return [
+            {
+                types: ['heading', 'paragraph'],
+                attributes: {
+                    textAlign: {
+                        default: 'left',
+                        parseHTML: (element) => element.style.textAlign || 'left',
+                        renderHTML: (attributes) => {
+                            if (!attributes.textAlign || attributes.textAlign === 'left') {
+                                return {};
+                            }
+                            return { style: `text-align: ${attributes.textAlign}` };
+                        },
+                    },
+                },
+            },
+        ];
+    },
+    addCommands() {
+        return {
+            setTextAlign:
+                (alignment) =>
+                ({ commands }) => {
+                    return ['paragraph', 'heading'].some((type) =>
+                        commands.updateAttributes(type, { textAlign: alignment })
+                    );
+                },
+        };
+    },
+});
 
 /**
  * Inicializa o editor complexo (TipTap) conectado ao textarea #support_text
@@ -165,6 +199,137 @@ export function initRichTextEditor() {
             } else if (action === 'link') {
                 openLinkDialog();
             }
+        });
+    });
+
+    updateToolbarState();
+    return editor;
+}
+
+/**
+ * Inicializa o editor dissertativo do estudante com suporte a:
+ * Corpo / Título / Subtítulo, Alinhamentos (esquerda, centro, direita, justificado),
+ * Negrito, Itálico, Sublinhado e Taxado.
+ */
+export function initEssayEditor({ onChange } = {}) {
+    const mountEl = document.getElementById('essay-editor');
+    const toolbarEl = document.getElementById('essay-toolbar');
+    const blockTypeSelect = document.getElementById('essay-block-type');
+
+    if (!mountEl || !toolbarEl) {
+        return null;
+    }
+
+    const editor = new Editor({
+        element: mountEl,
+        extensions: [
+            StarterKit.configure({
+                heading: { levels: [1, 2] },
+                bulletList: false,
+                orderedList: false,
+                listItem: false,
+                listKeymap: false,
+                blockquote: false,
+                code: false,
+                codeBlock: false,
+                horizontalRule: false,
+                gapcursor: false,
+                link: false,
+            }),
+            EssayTextAlign,
+        ],
+        content: '',
+        editorProps: {
+            attributes: {
+                class: 'rich-text-content min-h-[220px] px-4 py-3 text-sm text-cloud-burst-950 focus:outline-none',
+                'aria-label': 'Resposta Dissertativa',
+            },
+        },
+        onUpdate({ editor: ed }) {
+            const html = ed.isEmpty ? '' : ed.getHTML();
+            if (typeof onChange === 'function') {
+                onChange(html);
+            }
+            updateToolbarState();
+        },
+        onSelectionUpdate() {
+            updateToolbarState();
+        },
+        onTransaction() {
+            updateToolbarState();
+        },
+    });
+
+    const actionButtons = toolbarEl.querySelectorAll('[data-essay-action]');
+    const alignButtons = toolbarEl.querySelectorAll('[data-essay-align]');
+
+    function updateToolbarState() {
+        if (blockTypeSelect) {
+            if (editor.isActive('heading', { level: 1 })) {
+                blockTypeSelect.value = 'h1';
+            } else if (editor.isActive('heading', { level: 2 })) {
+                blockTypeSelect.value = 'h2';
+            } else {
+                blockTypeSelect.value = 'paragraph';
+            }
+        }
+
+        actionButtons.forEach((btn) => {
+            const action = btn.dataset.essayAction;
+            const isActive = editor.isActive(action);
+            btn.setAttribute('aria-pressed', isActive ? 'true' : 'false');
+            btn.classList.toggle('bg-royal-purple-100', isActive);
+            btn.classList.toggle('text-royal-purple-900', isActive);
+            btn.classList.toggle('border-royal-purple-400', isActive);
+            btn.classList.toggle('bg-white', !isActive);
+            btn.classList.toggle('text-cloud-burst-800', !isActive);
+            btn.classList.toggle('border-magnolia-300', !isActive);
+        });
+
+        const currentAlign = editor.getAttributes('heading')?.textAlign || editor.getAttributes('paragraph')?.textAlign || 'left';
+        alignButtons.forEach((btn) => {
+            const align = btn.dataset.essayAlign;
+            const isActive = currentAlign === align;
+            btn.setAttribute('aria-pressed', isActive ? 'true' : 'false');
+            btn.classList.toggle('bg-royal-purple-100', isActive);
+            btn.classList.toggle('text-royal-purple-900', isActive);
+            btn.classList.toggle('border-royal-purple-400', isActive);
+            btn.classList.toggle('bg-white', !isActive);
+            btn.classList.toggle('text-cloud-burst-800', !isActive);
+            btn.classList.toggle('border-magnolia-300', !isActive);
+        });
+    }
+
+    blockTypeSelect?.addEventListener('change', () => {
+        const val = blockTypeSelect.value;
+        if (val === 'h1') {
+            editor.chain().focus().setHeading({ level: 1 }).run();
+        } else if (val === 'h2') {
+            editor.chain().focus().setHeading({ level: 2 }).run();
+        } else {
+            editor.chain().focus().setParagraph().run();
+        }
+    });
+
+    actionButtons.forEach((btn) => {
+        btn.addEventListener('click', () => {
+            const action = btn.dataset.essayAction;
+            if (action === 'bold') {
+                editor.chain().focus().toggleBold().run();
+            } else if (action === 'italic') {
+                editor.chain().focus().toggleItalic().run();
+            } else if (action === 'underline') {
+                editor.chain().focus().toggleUnderline().run();
+            } else if (action === 'strike') {
+                editor.chain().focus().toggleStrike().run();
+            }
+        });
+    });
+
+    alignButtons.forEach((btn) => {
+        btn.addEventListener('click', () => {
+            const align = btn.dataset.essayAlign || 'left';
+            editor.chain().focus().setTextAlign(align).run();
         });
     });
 

@@ -11,6 +11,7 @@ use App\Models\StudentAnswer;
 use App\Models\StudentAttempt;
 use App\Services\BroadcastService;
 use App\Services\MathComparisonService;
+use App\Services\RichTextSanitizer;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -352,6 +353,7 @@ class ClassroomPlayerController extends Controller
         }
 
         $isDirectInput = $question->isDirectInput();
+        $isEssay = $question->isEssay();
         $isTimeout = $request->boolean('is_timeout');
 
         // Sanitização de resposta vazia para null
@@ -360,13 +362,32 @@ class ClassroomPlayerController extends Controller
             $rawAnswer = trim($rawAnswer);
             if ($rawAnswer === '') {
                 $rawAnswer = null;
-            } elseif (! $isDirectInput) {
+            } elseif (! $isDirectInput && ! $isEssay) {
                 $rawAnswer = strtoupper($rawAnswer);
             }
         }
         $request->merge(['answer' => $rawAnswer]);
 
-        if ($isDirectInput) {
+        if ($isEssay) {
+            $validated = $request->validate([
+                'question_id' => ['required'],
+                'answer' => [$isTimeout ? 'nullable' : 'required', 'nullable', 'string', 'max:50000'],
+                'time_spent' => ['nullable', 'integer', 'min:0'],
+            ], [
+                'answer.required' => 'Digite a sua resposta dissertativa antes de avançar.',
+            ]);
+
+            $givenAnswer = RichTextSanitizer::sanitizeEssay($validated['answer'] ?? null);
+
+            if (! $isTimeout && ($givenAnswer === null || trim(strip_tags($givenAnswer)) === '')) {
+                return response()->json([
+                    'error' => 'Digite a sua resposta dissertativa antes de avançar.',
+                ], 422);
+            }
+
+            $isCorrect = false;
+            $markers = [];
+        } elseif ($isDirectInput) {
             $validated = $request->validate([
                 'question_id' => ['required'],
                 'answer' => [$isTimeout ? 'nullable' : 'required', 'nullable', 'string', 'max:2000'],
@@ -391,10 +412,11 @@ class ClassroomPlayerController extends Controller
             }
             $markers = [];
         } else {
+            $requireJustification = (bool) ($question->require_justification ?? true);
             $validated = $request->validate([
                 'question_id' => ['required'],
                 'answer' => [$isTimeout ? 'nullable' : 'required', 'nullable', 'string', 'in:A,B,C,D,E'],
-                'reason' => [$isTimeout ? 'nullable' : 'required', 'nullable', 'string', 'max:5000'],
+                'reason' => [$isTimeout || ! $requireJustification ? 'nullable' : 'required', 'nullable', 'string', 'max:5000'],
                 'markers' => ['nullable', 'array', 'max:200'],
                 'markers.*' => ['required', 'array'],
                 'markers.*.id' => ['nullable', 'string', 'max:64'],

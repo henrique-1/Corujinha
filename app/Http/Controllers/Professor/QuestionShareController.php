@@ -38,21 +38,36 @@ class QuestionShareController extends Controller
             return back()->withErrors(['email' => 'Você não pode compartilhar a questão com você mesmo.']);
         }
 
+        self::grantShareAccess($pergunta, $email, $validated['permission'], Auth::user());
+
+        return back()->with('success', "Questão compartilhada com {$email} com sucesso!");
+    }
+
+    /**
+     * Concede acesso de compartilhamento a uma questão para um e-mail específico.
+     */
+    public static function grantShareAccess(Question $question, string $rawEmail, string $permission, User $actor): void
+    {
+        $email = mb_strtolower(trim($rawEmail));
+        if ($email === '' || $email === mb_strtolower($actor->email)) {
+            return;
+        }
+
         $targetUser = User::where('email', $email)->first();
 
         if ($targetUser) {
             QuestionShare::updateOrCreate(
                 [
-                    'question_id' => $pergunta->id,
+                    'question_id' => $question->id,
                     'email' => $email,
                 ],
                 [
                     'user_id' => $targetUser->id,
-                    'permission' => $validated['permission'],
+                    'permission' => $permission,
                 ]
             );
 
-            $targetUser->notify(new QuestionSharedNotification($pergunta, Auth::user(), $validated['permission']));
+            $targetUser->notify(new QuestionSharedNotification($question, $actor, $permission));
         } else {
             $token = Str::random(64);
             $targetUser = User::create([
@@ -66,20 +81,18 @@ class QuestionShareController extends Controller
 
             QuestionShare::updateOrCreate(
                 [
-                    'question_id' => $pergunta->id,
+                    'question_id' => $question->id,
                     'email' => $email,
                 ],
                 [
                     'user_id' => $targetUser->id,
-                    'permission' => $validated['permission'],
+                    'permission' => $permission,
                     'invitation_token' => $token,
                 ]
             );
 
-            $targetUser->notify(new QuestionInviteNewUserNotification($pergunta, Auth::user(), $validated['permission'], $token));
+            $targetUser->notify(new QuestionInviteNewUserNotification($question, $actor, $permission, $token));
         }
-
-        return back()->with('success', "Questão compartilhada com {$email} com sucesso!");
     }
 
     /**

@@ -15,7 +15,12 @@
                             {{ $pasta->name }}
                         </h1>
                         @if($isOwner)
-                            @if($pasta->visibility === 'shared')
+                            @if($pasta->visibility === 'public')
+                                <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold font-heading bg-emerald-100 text-emerald-800 border border-emerald-200">
+                                    <x-lucide-globe class="w-3.5 h-3.5 text-emerald-700" />
+                                    <span>Pública (Visível a todos)</span>
+                                </span>
+                            @elseif($pasta->visibility === 'shared')
                                 <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold font-heading bg-indigo-100 text-indigo-800 border border-indigo-200">
                                     <x-lucide-users class="w-3.5 h-3.5 text-indigo-600" />
                                     <span>Compartilhada ({{ $pasta->shares->count() }})</span>
@@ -29,8 +34,14 @@
                         @else
                             <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-bold font-heading bg-royal-purple-100 text-royal-purple-900 border border-royal-purple-200">
                                 <x-user-avatar :user="$pasta->user" :name="$pasta->user->name" :email="$pasta->user->email" size="xs" />
-                                <span>Compartilhada por {{ $pasta->user->name }} ({{ $pasta->user->email }})</span>
+                                <span>{{ $pasta->visibility === 'public' ? 'Pasta Pública de' : 'Compartilhada por' }} {{ $pasta->user->name }} ({{ $pasta->user->email }})</span>
                             </div>
+                            @if($pasta->visibility === 'public')
+                                <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold font-heading bg-emerald-100 text-emerald-800 border border-emerald-200">
+                                    <x-lucide-globe class="w-3.5 h-3.5 text-emerald-700" />
+                                    <span>Pública</span>
+                                </span>
+                            @endif
                             @if($canEdit)
                                 <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold font-heading bg-emerald-100 text-emerald-800 border border-emerald-200">
                                     <x-lucide-edit-3 class="w-3.5 h-3.5 text-emerald-600" />
@@ -65,6 +76,37 @@
                     </form>
 
                     @if($isOwner)
+                        {{-- Botão Tornar Pública / Restringir Visibilidade --}}
+                        @if($pasta->visibility === 'public')
+                            <form action="{{ route('professor.pastas.visibility', $pasta) }}" method="POST" class="inline"
+                                  data-confirm="Deseja remover a visibilidade pública desta pasta? Ela voltará a ser visível apenas para você e para professores convidados diretamente."
+                                  data-confirm-title="Restringir Visibilidade da Pasta"
+                                  data-confirm-ok="Tornar Restrita"
+                                  data-confirm-tone="primary">
+                                @csrf
+                                @method('PATCH')
+                                <input type="hidden" name="visibility" value="private">
+                                <button type="submit" class="cursor-pointer inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-900 border border-emerald-300 font-bold font-heading text-xs shadow-2xs transition">
+                                    <x-lucide-lock class="w-4 h-4 text-emerald-700" />
+                                    <span>Tornar Privada</span>
+                                </button>
+                            </form>
+                        @else
+                            <form action="{{ route('professor.pastas.visibility', $pasta) }}" method="POST" class="inline"
+                                  data-confirm="Atenção: Ao definir esta pasta como PÚBLICA, ela será exibida para TODOS os professores cadastrados na plataforma. Todos poderão visualizar e clonar as perguntas para suas próprias contas, mas não poderão editar os originais. Deseja confirmar esta ação?"
+                                  data-confirm-title="Tornar Pasta Pública?"
+                                  data-confirm-ok="Sim, Tornar Pública"
+                                  data-confirm-tone="primary">
+                                @csrf
+                                @method('PATCH')
+                                <input type="hidden" name="visibility" value="public">
+                                <button type="submit" class="cursor-pointer inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white hover:bg-emerald-50 text-emerald-800 border border-emerald-300 font-bold font-heading text-xs shadow-2xs transition">
+                                    <x-lucide-globe class="w-4 h-4 text-emerald-700" />
+                                    <span>Tornar Pública</span>
+                                </button>
+                            </form>
+                        @endif
+
                         {{-- Botão Compartilhar --}}
                         <button type="button" onclick="document.getElementById('modal-share-folder').classList.remove('hidden')"
                                 class="cursor-pointer inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white hover:bg-magnolia-50 text-cloud-burst-950 border border-magnolia-300 font-bold font-heading text-xs shadow-2xs transition">

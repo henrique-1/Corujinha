@@ -44,9 +44,36 @@ class RichTextSanitizer
     ];
 
     /**
+     * Tags HTML permitidas nas respostas dissertativas dos estudantes.
+     *
+     * @var array<int, string>
+     */
+    private const ESSAY_ALLOWED_TAGS = [
+        'p',
+        'br',
+        'h1',
+        'h2',
+        'h3',
+        'strong',
+        'b',
+        'em',
+        'i',
+        'u',
+        's',
+        'del',
+    ];
+
+    /**
+     * Tags que aceitam alinhamento de texto nas respostas dissertativas.
+     *
+     * @var array<int, string>
+     */
+    private const ALIGNABLE_TAGS = ['p', 'h1', 'h2', 'h3'];
+
+    /**
      * Sanitiza HTML vindo do editor de texto complexo usando lista branca estrita.
      */
-    public static function sanitize(?string $html): ?string
+    public static function sanitize(?string $html, bool $essayMode = false): ?string
     {
         if ($html === null || trim($html) === '') {
             return null;
@@ -73,7 +100,7 @@ class RichTextSanitizer
             return null;
         }
 
-        self::sanitizeChildren($root, $doc);
+        self::sanitizeChildren($root, $doc, $essayMode);
 
         $output = '';
         foreach ($root->childNodes as $child) {
@@ -86,6 +113,30 @@ class RichTextSanitizer
         }
 
         return $output;
+    }
+
+    /**
+     * Sanitiza HTML de resposta dissertativa permitindo títulos, subtítulos e alinhamento seguro.
+     */
+    public static function sanitizeEssay(?string $html): ?string
+    {
+        return self::sanitize($html, true);
+    }
+
+    /**
+     * Converte texto legado ou HTML dissertativo sanitizado em HTML pronto para exibição.
+     */
+    public static function toEssayHtml(?string $content): string
+    {
+        if ($content === null || trim($content) === '') {
+            return '';
+        }
+
+        if (! self::containsHtmlTags($content)) {
+            return self::toHtml($content);
+        }
+
+        return self::sanitizeEssay($content) ?? '';
     }
 
     /**
@@ -118,8 +169,9 @@ class RichTextSanitizer
         return (bool) preg_match('/<\s*\/?\s*[a-z][a-z0-9]*(\s+[^>]*)?>/i', $content);
     }
 
-    private static function sanitizeChildren(DOMNode $parent, DOMDocument $doc): void
+    private static function sanitizeChildren(DOMNode $parent, DOMDocument $doc, bool $essayMode = false): void
     {
+        $allowedTags = $essayMode ? self::ESSAY_ALLOWED_TAGS : self::ALLOWED_TAGS;
         $children = [];
         foreach ($parent->childNodes as $child) {
             $children[] = $child;
@@ -147,18 +199,24 @@ class RichTextSanitizer
             // Normaliza <div> para <p> mantendo os filhos
             if ($tag === 'div') {
                 $p = $doc->createElement('p');
+                if ($essayMode) {
+                    $align = self::extractSafeTextAlign($node->getAttribute('style'));
+                    if ($align !== null) {
+                        $p->setAttribute('style', "text-align: {$align}");
+                    }
+                }
                 while ($node->firstChild) {
                     $p->appendChild($node->firstChild);
                 }
                 $parent->replaceChild($p, $node);
-                self::sanitizeChildren($p, $doc);
+                self::sanitizeChildren($p, $doc, $essayMode);
 
                 continue;
             }
 
-            if (! in_array($tag, self::ALLOWED_TAGS, true)) {
+            if (! in_array($tag, $allowedTags, true)) {
                 // Desembrulha o conteúdo seguro de tags não listadas (ex: span, font)
-                self::sanitizeChildren($node, $doc);
+                self::sanitizeChildren($node, $doc, $essayMode);
                 while ($node->firstChild) {
                     $parent->insertBefore($node->firstChild, $node);
                 }
@@ -167,8 +225,8 @@ class RichTextSanitizer
                 continue;
             }
 
-            // Limpa todos os atributos de tags comuns; valida <a>
-            if ($tag === 'a') {
+            // Limpa todos os atributos de tags comuns; valida <a> ou style="text-align: ..." em modo dissertativo
+            if ($tag === 'a' && ! $essayMode) {
                 $href = trim($node->getAttribute('href'));
                 $safeHref = self::sanitizeUrl($href);
 
@@ -178,7 +236,7 @@ class RichTextSanitizer
                 }
 
                 if ($safeHref === null) {
-                    self::sanitizeChildren($node, $doc);
+                    self::sanitizeChildren($node, $doc, $essayMode);
                     while ($node->firstChild) {
                         $parent->insertBefore($node->firstChild, $node);
                     }
@@ -191,13 +249,34 @@ class RichTextSanitizer
                 $node->setAttribute('target', '_blank');
                 $node->setAttribute('rel', 'noopener noreferrer');
             } else {
+                $safeAlign = ($essayMode && in_array($tag, self::ALIGNABLE_TAGS, true))
+                    ? self::extractSafeTextAlign($node->getAttribute('style'))
+                    : null;
+
                 while ($node->attributes->length > 0) {
                     $node->removeAttributeNode($node->attributes->item(0));
                 }
+
+                if ($safeAlign !== null) {
+                    $node->setAttribute('style', "text-align: {$safeAlign}");
+                }
             }
 
-            self::sanitizeChildren($node, $doc);
+            self::sanitizeChildren($node, $doc, $essayMode);
         }
+    }
+
+    private static function extractSafeTextAlign(string $style): ?string
+    {
+        if ($style === '') {
+            return null;
+        }
+
+        if (preg_match('/text-align\s*:\s*(left|center|right|justify)\b/i', $style, $matches)) {
+            return strtolower($matches[1]);
+        }
+
+        return null;
     }
 
     private static function sanitizeUrl(string $url): ?string

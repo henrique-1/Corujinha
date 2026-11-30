@@ -180,6 +180,7 @@ Route::middleware(['auth', 'role:professor'])->prefix('professor')->name('profes
     Route::put('/pastas/{pasta}', [QuestionFolderController::class, 'update'])->name('pastas.update');
     Route::delete('/pastas/{pasta}', [QuestionFolderController::class, 'destroy'])->name('pastas.destroy');
     Route::post('/pastas/{pasta}/compartilhar', [QuestionFolderController::class, 'share'])->name('pastas.share');
+    Route::patch('/pastas/{pasta}/visibilidade', [QuestionFolderController::class, 'updateVisibility'])->name('pastas.visibility');
     Route::delete('/pastas/{pasta}/compartilhar/{share}', [QuestionFolderController::class, 'removeShare'])->name('pastas.share.destroy');
     Route::post('/pastas/{pasta}/clonar', [QuestionFolderController::class, 'clone'])->name('pastas.clone');
     Route::post('/pastas/{pasta}/adicionar-perguntas', [QuestionFolderController::class, 'addQuestions'])->name('pastas.add-questions');

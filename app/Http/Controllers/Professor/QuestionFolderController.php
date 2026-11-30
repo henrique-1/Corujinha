@@ -213,9 +213,34 @@ class QuestionFolderController extends Controller
             $targetUser->notify(new FolderInviteNewUserNotification($pasta, Auth::user(), $validated['permission'], $token));
         }
 
-        $pasta->update(['visibility' => 'shared']);
+        if (! $pasta->isPublic()) {
+            $pasta->update(['visibility' => 'shared']);
+        }
 
         return back()->with('success', "Pasta compartilhada com {$email} com sucesso!");
+    }
+
+    /**
+     * Atualiza a visibilidade da pasta entre pública e privada/compartilhada.
+     */
+    public function updateVisibility(Request $request, QuestionFolder $pasta): RedirectResponse
+    {
+        $this->authorizeOwner($pasta);
+
+        $validated = $request->validate([
+            'visibility' => ['required', 'in:public,private'],
+        ]);
+
+        if ($validated['visibility'] === 'public') {
+            $pasta->update(['visibility' => 'public']);
+
+            return back()->with('success', 'Pasta definida como PÚBLICA! Todos os professores da plataforma agora podem visualizá-la e cloná-la.');
+        }
+
+        $nextVisibility = $pasta->shares()->exists() ? 'shared' : 'private';
+        $pasta->update(['visibility' => $nextVisibility]);
+
+        return back()->with('success', 'Visibilidade da pasta alterada para acesso restrito.');
     }
 
     /**
@@ -231,7 +256,7 @@ class QuestionFolderController extends Controller
 
         $share->delete();
 
-        if ($pasta->shares()->count() === 0) {
+        if (! $pasta->isPublic() && $pasta->shares()->count() === 0) {
             $pasta->update(['visibility' => 'private']);
         }
 
