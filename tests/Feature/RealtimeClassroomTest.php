@@ -2,10 +2,12 @@
 
 use App\Events\QuestionUpdated;
 use App\Events\StudentAttemptUpdated;
+use App\Events\StudentDeviceAuthorized;
 use App\Events\StudentJoinedClassroom;
 use App\Models\Assessment;
 use App\Models\Classroom;
 use App\Models\Question;
+use App\Models\StudentAttempt;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Broadcast;
@@ -231,4 +233,50 @@ test('dispara evento QuestionUpdated para as salas vinculadas ao editar uma ques
     $this->get(route('estudante.player', 'LIVE-001'))
         ->assertOk()
         ->assertSee("broadcastKey: \"{$classroom1->broadcast_key}\"", false);
+});
+
+test('dispara evento StudentDeviceAuthorized no canal público da sala quando o professor autoriza o aluno', function () {
+    Event::fake([StudentAttemptUpdated::class, StudentDeviceAuthorized::class]);
+
+    $professor = User::factory()->create(['role' => 'professor', 'status' => 'active']);
+    $assessment = Assessment::create([
+        'user_id' => $professor->id,
+        'title' => 'Simulado Autorização',
+    ]);
+    $classroom = Classroom::create([
+        'user_id' => $professor->id,
+        'assessment_id' => $assessment->id,
+        'name' => 'Turma Auth',
+        'code' => 'AUTH01',
+        'is_active' => true,
+    ]);
+
+    $attempt = StudentAttempt::create([
+        'classroom_id' => $classroom->id,
+        'student_name' => 'Aluno Aguardando',
+        'status' => 'in_progress',
+        'is_device_authorized' => false,
+        'started_at' => now(),
+    ]);
+
+    $this->withSession(['current_attempt_id' => $attempt->id])
+        ->get(route('estudante.aguardando_autorizacao', $classroom->code))
+        ->assertOk()
+        ->assertSee('window.__WAITING_AUTHORIZATION__', false)
+        ->assertSee($classroom->broadcast_key, false);
+
+    $this->actingAs($professor)
+        ->post(route('professor.salas.tentativa.authorize_device', [$classroom, $attempt]))
+        ->assertRedirect();
+
+    Event::assertDispatched(StudentAttemptUpdated::class);
+    Event::assertDispatched(StudentDeviceAuthorized::class, function (StudentDeviceAuthorized $event) use ($classroom, $attempt) {
+        $channels = array_map(fn ($ch) => $ch->name, $event->broadcastOn());
+        $payload = $event->broadcastWith();
+
+        return in_array('classroom.player.'.$classroom->broadcast_key, $channels, true)
+            && $event->broadcastAs() === 'student.device.authorized'
+            && $payload['attempt_id'] === $attempt->uuid
+            && $payload['is_device_authorized'] === true;
+    });
 });

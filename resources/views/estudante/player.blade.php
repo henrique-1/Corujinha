@@ -232,6 +232,9 @@
                                 <div id="essay-editor" class="bg-white"></div>
                             </div>
                         </div>
+
+                        {{-- Modo Análise Sintática de Frases (Língua Portuguesa) --}}
+                        <div id="syntactic-analysis-container" class="hidden space-y-4"></div>
                     </article>
                 </div>
             </div>
@@ -431,6 +434,7 @@
 
     {{-- Injeta dados e inicializador do Player --}}
     <script>
+        window.__SYNTACTIC_TAXONOMY__ = @json(\App\Support\SyntacticAnalysisTaxonomy::toFrontendPayload());
         window.__CLASSROOM_DATA__ = {
             broadcastKey: @json($classroom->broadcast_key),
             code: @json($classroom->code),

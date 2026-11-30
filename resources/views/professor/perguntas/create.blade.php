@@ -206,7 +206,8 @@
                     </span>
                 </div>
                 <input type="hidden" id="essay_answer_type_input" name="answer_type" value="essay" disabled>
-                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <input type="hidden" id="syntactic_answer_type_input" name="answer_type" value="syntactic_analysis" disabled>
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
                     <label class="cursor-pointer flex items-start gap-3 p-3.5 bg-white rounded-xl border border-magnolia-300 hover:border-royal-purple-600 transition shadow-2xs">
                         <input type="radio" name="portuguese_subtype" value="descriptors" {{ old('portuguese_subtype', 'descriptors') === 'descriptors' ? 'checked' : '' }}
                                class="mt-0.5 text-royal-purple-800 focus:ring-royal-purple-600" onchange="applyAreaMode()">
@@ -231,8 +232,18 @@
                             <span class="text-[11px] text-cloud-burst-600">O aluno redige a resposta em editor de texto formatado.</span>
                         </div>
                     </label>
+                    <label class="cursor-pointer flex items-start gap-3 p-3.5 bg-white rounded-xl border border-magnolia-300 hover:border-royal-purple-600 transition shadow-2xs">
+                        <input type="radio" name="portuguese_subtype" value="syntactic_analysis" {{ old('portuguese_subtype') === 'syntactic_analysis' ? 'checked' : '' }}
+                               class="mt-0.5 text-royal-purple-800 focus:ring-royal-purple-600" onchange="applyAreaMode()">
+                        <div>
+                            <span class="text-xs font-bold font-heading text-cloud-burst-950 block">Análise Sintática</span>
+                            <span class="text-[11px] text-cloud-burst-600">Cadastre N frases com termos, verbos, vozes e orações.</span>
+                        </div>
+                    </label>
                 </div>
             </div>
+
+            @include('professor.perguntas.partials._syntactic-analysis-builder')
 
             {{-- Bloco 3: Configuração de Marca-Texto & Devolutivas de Comando/Pistas (Exibido apenas em Língua Portuguesa - Descritores) --}}
             <div id="bloco-marca-texto" class="bg-white rounded-2xl p-6 border border-magnolia-200 shadow-xs space-y-5">
@@ -714,6 +725,9 @@
                 const blocoMarcaTexto = document.getElementById('bloco-marca-texto');
                 const portugueseSubtypeSelector = document.getElementById('portuguese-subtype-selector');
                 const essayAnswerTypeInput = document.getElementById('essay_answer_type_input');
+                const syntacticAnswerTypeInput = document.getElementById('syntactic_answer_type_input');
+                const syntacticConfigInput = document.getElementById('syntactic_config_input');
+                const blocoAnaliseSintatica = document.getElementById('bloco-analise-sintatica');
                 const blocoDissertativa = document.getElementById('bloco-dissertativa');
                 const essayExplanationInput = document.getElementById('essay_expected_answer_explanation');
                 const mathExplanationInput = document.getElementById('expected_answer_explanation');
@@ -728,6 +742,9 @@
                 const expectedAnswerInput = document.getElementById('expected_answer');
 
                 if (essayAnswerTypeInput) essayAnswerTypeInput.disabled = true;
+                if (syntacticAnswerTypeInput) syntacticAnswerTypeInput.disabled = true;
+                if (syntacticConfigInput) syntacticConfigInput.disabled = true;
+                if (blocoAnaliseSintatica) blocoAnaliseSintatica.classList.add('hidden');
                 if (essayExplanationInput) essayExplanationInput.disabled = true;
                 if (mathExplanationInput) mathExplanationInput.disabled = false;
 
@@ -742,7 +759,18 @@
                     const ptSubtypeRadio = document.querySelector('input[name="portuguese_subtype"]:checked');
                     const ptSubtype = ptSubtypeRadio ? ptSubtypeRadio.value : 'descriptors';
 
-                    if (ptSubtype === 'essay') {
+                    if (ptSubtype === 'syntactic_analysis') {
+                        if (blocoMarcaTexto) blocoMarcaTexto.classList.add('hidden');
+                        if (blocoAlternativas) blocoAlternativas.classList.add('hidden');
+                        if (blocoJustificativa) blocoJustificativa.classList.add('hidden');
+                        if (blocoDissertativa) blocoDissertativa.classList.add('hidden');
+                        if (blocoAnaliseSintatica) blocoAnaliseSintatica.classList.remove('hidden');
+                        if (syntacticAnswerTypeInput) syntacticAnswerTypeInput.disabled = false;
+                        if (syntacticConfigInput) syntacticConfigInput.disabled = false;
+
+                        optionInputs.forEach(i => i.removeAttribute('required'));
+                        optionRadios.forEach(r => r.removeAttribute('required'));
+                    } else if (ptSubtype === 'essay') {
                         if (blocoMarcaTexto) blocoMarcaTexto.classList.add('hidden');
                         if (blocoAlternativas) blocoAlternativas.classList.add('hidden');
                         if (blocoJustificativa) blocoJustificativa.classList.add('hidden');

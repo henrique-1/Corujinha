@@ -12,12 +12,15 @@ use App\Http\Controllers\Professor\AssessmentReportController;
 use App\Http\Controllers\Professor\AssessmentShareController;
 use App\Http\Controllers\Professor\ClassroomController;
 use App\Http\Controllers\Professor\ClassroomReportController;
+use App\Http\Controllers\Professor\MissionProposalController;
 use App\Http\Controllers\Professor\QuestionController;
 use App\Http\Controllers\Professor\QuestionFolderController;
 use App\Http\Controllers\Professor\QuestionShareController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\SeoController;
 use App\Http\Controllers\Student\ClassroomPlayerController;
+use App\Http\Controllers\Student\MissionGroupController;
+use App\Http\Controllers\Student\MissionPlayerController;
 use App\Models\User;
 use App\Notifications\ProfessorInviteNotification;
 use App\Notifications\ResetPasswordNotification;
@@ -37,6 +40,28 @@ Route::get('/_boost/browser-logs', fn () => redirect()->route('home'));
 Route::get('/midia/questoes/{question}', [QuestionController::class, 'showSupportImage'])->name('midia.questao');
 Route::get('/midia/questoes/{question}/resolucao-esperada', [QuestionController::class, 'showExpectedAnswerImage'])->name('midia.questao.resolucao_esperada');
 Route::get('/midia/resolucoes/{studentAnswer}', [ClassroomPlayerController::class, 'showResolutionImage'])->name('midia.resolucao');
+Route::get('/midia/missao-cartoes/{card}', [MissionGroupController::class, 'showCardImage'])->name('midia.missao_card');
+
+Route::prefix('grupo/{joinCode}')->name('estudante.grupo.')->group(function () {
+    Route::get('/', [MissionGroupController::class, 'workspace'])->name('workspace');
+    Route::get('/pre-visualizar', [MissionGroupController::class, 'preview'])->name('preview');
+    Route::post('/tema', [MissionGroupController::class, 'selectTheme'])->name('tema');
+    Route::post('/cartoes', [MissionGroupController::class, 'saveCards'])->name('cartoes');
+    Route::post('/publicar', [MissionGroupController::class, 'publish'])->name('publicar');
+    Route::patch('/titulo', [MissionGroupController::class, 'updateTitle'])->name('titulo');
+    Route::post('/cartoes/adicionar', [MissionGroupController::class, 'storeCard'])->name('cartoes.store');
+    Route::patch('/cartoes/{card}', [MissionGroupController::class, 'updateCard'])->name('cartoes.update');
+    Route::delete('/cartoes/{card}', [MissionGroupController::class, 'destroyCard'])->name('cartoes.destroy');
+    Route::post('/foco', [MissionGroupController::class, 'broadcastFocus'])->name('foco');
+    Route::post('/cursor', [MissionGroupController::class, 'broadcastCursor'])->name('cursor');
+    Route::post('/selecao', [MissionGroupController::class, 'broadcastSelection'])->name('selecao');
+});
+
+Route::prefix('jogar/{playCode}')->name('estudante.jogar.')->group(function () {
+    Route::get('/', [MissionPlayerController::class, 'play'])->name('play');
+    Route::post('/enviar', [MissionPlayerController::class, 'submit'])->name('submit');
+    Route::get('/resultado', [MissionPlayerController::class, 'result'])->name('result');
+});
 
 Route::prefix('sala')->name('estudante.')->group(function () {
     Route::get('/', [ClassroomPlayerController::class, 'showEnter'])->name('entrar');
@@ -199,8 +224,15 @@ Route::middleware(['auth', 'role:professor'])->prefix('professor')->name('profes
     Route::get('/avaliacoes/{avaliacao}/relatorio/download', [AssessmentReportController::class, 'download'])->name('avaliacoes.relatorio.download');
     Route::post('/avaliacoes/{avaliacao}/relatorio/enviar-email', [AssessmentReportController::class, 'sendEmail'])->name('avaliacoes.relatorio.email');
 
+    // Oficina de Missões
+    Route::resource('missoes', MissionProposalController::class)
+        ->except(['show'])
+        ->names('missoes')
+        ->parameters(['missoes' => 'missao']);
+
     // Salas de Aula
     Route::resource('salas', ClassroomController::class)->names('salas');
+    Route::post('/salas/{sala}/grupos/{grupo}/resetar', [ClassroomController::class, 'resetGroup'])->name('salas.grupos.reset');
     Route::post('/salas/{sala}/toggle-status', [ClassroomController::class, 'toggleStatus'])->name('salas.toggle_status');
     Route::post('/salas/{sala}/devolutiva', [ClassroomController::class, 'enterDevolutiva'])->name('salas.devolutiva.enter');
     Route::get('/salas/{sala}/devolutiva', [ClassroomController::class, 'devolutiva'])->name('salas.devolutiva');

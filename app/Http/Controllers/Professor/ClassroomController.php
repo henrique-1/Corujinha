@@ -4,10 +4,14 @@ namespace App\Http\Controllers\Professor;
 
 use App\Events\ClassroomClosed;
 use App\Events\ClassroomListUpdated;
+use App\Events\MissionGroupUpdated;
 use App\Events\StudentAttemptUpdated;
+use App\Events\StudentDeviceAuthorized;
 use App\Http\Controllers\Controller;
 use App\Models\Assessment;
 use App\Models\Classroom;
+use App\Models\ClassroomGroup;
+use App\Models\MissionProposal;
 use App\Models\Question;
 use App\Models\StudentAnswer;
 use App\Models\StudentAttempt;
@@ -15,6 +19,8 @@ use App\Services\BroadcastService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\View\View;
 
 class ClassroomController extends Controller
@@ -25,8 +31,11 @@ class ClassroomController extends Controller
     public function index(): View
     {
         $classrooms = Auth::user()->classrooms()
-            ->with(['assessment' => fn ($query) => $query->withCount('questions')])
-            ->withCount('studentAttempts')
+            ->with([
+                'assessment' => fn ($query) => $query->withCount('questions'),
+                'missionProposal' => fn ($query) => $query->withCount('themes'),
+            ])
+            ->withCount(['studentAttempts', 'groups'])
             ->latest()
             ->paginate(10);
 
@@ -43,9 +52,14 @@ class ClassroomController extends Controller
             ->withCount('questions')
             ->latest()
             ->get();
+        $missionProposals = Auth::user()->missionProposals()
+            ->has('themes')
+            ->withCount('themes')
+            ->latest()
+            ->get();
         $suggestedCode = Classroom::generateUniqueCode();
 
-        return view('professor.salas.create', compact('assessments', 'suggestedCode'));
+        return view('professor.salas.create', compact('assessments', 'missionProposals', 'suggestedCode'));
     }
 
     /**
@@ -59,9 +73,18 @@ class ClassroomController extends Controller
             $request->merge(['code' => Classroom::generateUniqueCode()]);
         }
 
+        $activityType = $request->input('activity_type', Classroom::ACTIVITY_ASSESSMENT) === Classroom::ACTIVITY_MISSION
+            ? Classroom::ACTIVITY_MISSION
+            : Classroom::ACTIVITY_ASSESSMENT;
+
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:255'],
-            'assessment_id' => ['required'],
+            'activity_type' => ['nullable', 'string', 'in:assessment,mission'],
+            'assessment_id' => [$activityType === Classroom::ACTIVITY_ASSESSMENT ? 'required' : 'nullable'],
+            'mission_proposal_id' => [$activityType === Classroom::ACTIVITY_MISSION ? 'required' : 'nullable'],
+            'groups_count' => [$activityType === Classroom::ACTIVITY_MISSION ? 'required' : 'nullable', 'integer', 'min:1', 'max:50'],
+            'group_names' => ['nullable', 'array'],
+            'group_names.*' => ['nullable', 'string', 'max:100'],
             'code' => ['required', 'string', 'max:20', 'unique:classrooms,code'],
             'game_mode' => ['nullable', 'string', 'in:corujinha,corujao'],
             'collective_review_enabled' => ['nullable', 'boolean'],
@@ -82,9 +105,73 @@ class ClassroomController extends Controller
         ], [
             'name.required' => 'Informe o nome da turma ou sala.',
             'assessment_id.required' => 'Selecione uma avaliação para esta sala.',
+            'mission_proposal_id.required' => 'Selecione uma proposta da Oficina de Missões.',
+            'groups_count.required' => 'Informe a quantidade de grupos da sala.',
+            'groups_count.min' => 'Crie pelo menos 1 grupo.',
+            'groups_count.max' => 'O máximo permitido é de 50 grupos por sala.',
             'code.required' => 'O código da sala é obrigatório.',
             'code.unique' => 'Este código já está em uso em outra sala.',
         ]);
+
+        $code = strtoupper(trim($validated['code']));
+
+        if ($activityType === Classroom::ACTIVITY_MISSION) {
+            $rawProposalId = $validated['mission_proposal_id'];
+            $proposal = MissionProposal::where('user_id', Auth::id())
+                ->where(function ($query) use ($rawProposalId) {
+                    $idStr = (string) $rawProposalId;
+                    if (ctype_digit($idStr)) {
+                        $query->where('id', (int) $idStr);
+                    } else {
+                        $query->where('uuid', $idStr);
+                    }
+                })
+                ->first();
+
+            if (! $proposal) {
+                return back()->withInput()->withErrors([
+                    'mission_proposal_id' => 'A proposta selecionada é inválida ou não pertence à sua conta.',
+                ]);
+            }
+
+            $classroom = DB::transaction(function () use ($validated, $proposal, $code, $request): Classroom {
+                $classroom = Classroom::create([
+                    'user_id' => Auth::id(),
+                    'assessment_id' => null,
+                    'activity_type' => Classroom::ACTIVITY_MISSION,
+                    'mission_proposal_id' => $proposal->id,
+                    'name' => $validated['name'],
+                    'code' => $code,
+                    'game_mode' => 'corujinha',
+                    'collective_review_enabled' => false,
+                    'max_review_changes' => null,
+                    'is_active' => true,
+                    'starts_at' => $request->filled('starts_at') ? $request->date('starts_at') : null,
+                    'ends_at' => $request->filled('ends_at') ? $request->date('ends_at') : null,
+                ]);
+
+                $groupsCount = (int) $validated['groups_count'];
+                $customNames = $validated['group_names'] ?? [];
+                for ($i = 0; $i < $groupsCount; $i++) {
+                    $groupName = isset($customNames[$i]) && trim((string) $customNames[$i]) !== ''
+                        ? trim((string) $customNames[$i])
+                        : 'Grupo '.($i + 1);
+
+                    $classroom->groups()->create([
+                        'name' => $groupName,
+                        'join_code' => ClassroomGroup::generateUniqueJoinCode(),
+                        'status' => ClassroomGroup::STATUS_WAITING,
+                    ]);
+                }
+
+                return $classroom;
+            });
+
+            BroadcastService::dispatch(new ClassroomListUpdated($classroom, 'created'));
+
+            return redirect()->route('professor.salas.show', $classroom)
+                ->with('success', "Sala da Oficina de Missões criada com {$validated['groups_count']} grupo(s)!");
+        }
 
         $rawAssessmentId = $validated['assessment_id'];
         if (! is_string($rawAssessmentId) && ! is_int($rawAssessmentId)) {
@@ -117,11 +204,10 @@ class ClassroomController extends Controller
             ? null
             : $this->resolveValidatedMaxReviewChanges($request, (int) $assessment->questions_count, $reviewEnabled);
 
-        $code = strtoupper(trim($validated['code']));
-
         $classroom = Classroom::create([
             'user_id' => Auth::id(),
             'assessment_id' => $assessment->id,
+            'activity_type' => Classroom::ACTIVITY_ASSESSMENT,
             'name' => $validated['name'],
             'code' => $code,
             'game_mode' => $gameMode,
@@ -144,6 +230,20 @@ class ClassroomController extends Controller
     public function show(Request $request, Classroom $sala): View
     {
         $this->authorizeClassroom($sala);
+
+        if ($sala->isMissionMode()) {
+            $sala->load([
+                'missionProposal.themes',
+                'groups.theme',
+                'groups.members',
+                'groups.cards',
+                'groups.submissions.members',
+            ]);
+
+            return view('professor.salas.show-mission', [
+                'classroom' => $sala,
+            ]);
+        }
 
         $sala->load([
             'assessment' => fn ($query) => $query->withCount('questions'),
@@ -225,24 +325,43 @@ class ClassroomController extends Controller
     public function edit(Classroom $sala): View
     {
         $this->authorizeClassroom($sala);
-        $sala->load(['assessment' => fn ($query) => $query->withCount('questions')]);
+        $sala->load([
+            'assessment' => fn ($query) => $query->withCount('questions'),
+            'missionProposal.themes',
+            'groups',
+        ]);
+
+        $missionProposals = Auth::user()->missionProposals()
+            ->has('themes')
+            ->withCount('themes')
+            ->latest()
+            ->get();
 
         return view('professor.salas.edit', [
             'classroom' => $sala,
             'totalQuestions' => (int) ($sala->assessment->questions_count ?? 0),
+            'missionProposals' => $missionProposals,
         ]);
     }
 
     /**
-     * Atualiza nome, revisão coletiva e limite de alterações da sala de aula.
+     * Atualiza nome, revisão coletiva, grupos e agendamento da sala de aula.
      */
     public function update(Request $request, Classroom $sala): RedirectResponse
     {
         $this->authorizeClassroom($sala);
-        $sala->load(['assessment' => fn ($query) => $query->withCount('questions')]);
+        $sala->load([
+            'assessment' => fn ($query) => $query->withCount('questions'),
+            'groups',
+        ]);
 
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:255'],
+            'mission_proposal_id' => [$sala->isMissionMode() ? 'required' : 'nullable'],
+            'groups' => ['nullable', 'array'],
+            'groups.*.uuid' => ['nullable', 'string'],
+            'groups.*.name' => ['required_with:groups', 'string', 'max:100'],
+            'new_groups_count' => ['nullable', 'integer', 'min:0', 'max:30'],
             'game_mode' => ['nullable', 'string', 'in:corujinha,corujao'],
             'collective_review_enabled' => ['nullable', 'boolean'],
             'starts_at' => ['nullable', 'date'],
@@ -261,7 +380,81 @@ class ClassroomController extends Controller
             ],
         ], [
             'name.required' => 'Informe o nome da turma ou sala.',
+            'mission_proposal_id.required' => 'Selecione uma proposta da Oficina de Missões.',
         ]);
+
+        if ($sala->isMissionMode()) {
+            $rawProposalId = $validated['mission_proposal_id'];
+            $proposal = MissionProposal::where('user_id', Auth::id())
+                ->where(function ($query) use ($rawProposalId) {
+                    $idStr = (string) $rawProposalId;
+                    if (ctype_digit($idStr)) {
+                        $query->where('id', (int) $idStr);
+                    } else {
+                        $query->where('uuid', $idStr);
+                    }
+                })
+                ->first();
+
+            if (! $proposal) {
+                return back()->withInput()->withErrors([
+                    'mission_proposal_id' => 'A proposta selecionada é inválida ou não pertence à sua conta.',
+                ]);
+            }
+
+            DB::transaction(function () use ($sala, $validated, $proposal, $request): void {
+                $sala->update([
+                    'name' => $validated['name'],
+                    'mission_proposal_id' => $proposal->id,
+                    'starts_at' => $request->filled('starts_at') ? $request->date('starts_at') : null,
+                    'ends_at' => $request->filled('ends_at') ? $request->date('ends_at') : null,
+                ]);
+
+                $existingGroups = $sala->groups->keyBy('uuid');
+                $keptIds = [];
+
+                foreach ($validated['groups'] ?? [] as $groupData) {
+                    $groupUuid = $groupData['uuid'] ?? null;
+                    $groupName = trim((string) ($groupData['name'] ?? ''));
+                    if ($groupName === '') {
+                        continue;
+                    }
+
+                    if ($groupUuid && $existingGroups->has($groupUuid)) {
+                        $group = $existingGroups->get($groupUuid);
+                        $group->update(['name' => $groupName]);
+                        $keptIds[] = $group->id;
+                    } else {
+                        $created = $sala->groups()->create([
+                            'name' => $groupName,
+                            'join_code' => ClassroomGroup::generateUniqueJoinCode(),
+                            'status' => ClassroomGroup::STATUS_WAITING,
+                        ]);
+                        $keptIds[] = $created->id;
+                    }
+                }
+
+                // Remove grupos excluídos na edição (apenas se não houver missão publicada, ou se removidos explicitamente)
+                if ($request->has('groups')) {
+                    $sala->groups()->whereNotIn('id', $keptIds)->delete();
+                }
+
+                $newGroupsCount = (int) ($validated['new_groups_count'] ?? 0);
+                $currentCount = $sala->groups()->count();
+                for ($i = 1; $i <= $newGroupsCount; $i++) {
+                    $sala->groups()->create([
+                        'name' => 'Grupo '.($currentCount + $i),
+                        'join_code' => ClassroomGroup::generateUniqueJoinCode(),
+                        'status' => ClassroomGroup::STATUS_WAITING,
+                    ]);
+                }
+            });
+
+            BroadcastService::dispatch(new ClassroomListUpdated($sala, 'updated'));
+
+            return redirect()->route('professor.salas.show', $sala)
+                ->with('success', 'Configurações e grupos da sala atualizados com sucesso!');
+        }
 
         $gameMode = $request->input('game_mode', $sala->game_mode ?? 'corujinha') === 'corujao' ? 'corujao' : 'corujinha';
         $reviewEnabled = $gameMode === 'corujao' ? false : $request->boolean('collective_review_enabled');
@@ -283,6 +476,40 @@ class ClassroomController extends Controller
 
         return redirect()->route('professor.salas.show', $sala)
             ->with('success', 'Configurações da sala atualizadas com sucesso!');
+    }
+
+    /**
+     * Reseta a missão criada por um grupo para que ele possa escolher outro tema e recomeçar do zero.
+     */
+    public function resetGroup(Classroom $sala, ClassroomGroup $grupo): RedirectResponse
+    {
+        $this->authorizeClassroom($sala);
+
+        if ((int) $grupo->classroom_id !== (int) $sala->id) {
+            abort(404);
+        }
+
+        DB::transaction(function () use ($grupo): void {
+            foreach ($grupo->cards as $card) {
+                if ($card->image_path) {
+                    Storage::disk('local')->delete($card->image_path);
+                }
+            }
+
+            $grupo->cards()->delete();
+            $grupo->submissions()->delete();
+            $grupo->update([
+                'mission_theme_id' => null,
+                'challenge_title' => null,
+                'status' => ClassroomGroup::STATUS_WAITING,
+                'play_code' => null,
+                'published_at' => null,
+            ]);
+        });
+
+        BroadcastService::dispatch(new MissionGroupUpdated($grupo, 'group_reset'));
+
+        return back()->with('success', "O {$grupo->name} foi resetado. Os alunos já podem escolher outro tema e recomeçar do zero.");
     }
 
     /**
@@ -444,6 +671,7 @@ class ClassroomController extends Controller
         $tentativa->authorizeDevice();
 
         BroadcastService::dispatch(new StudentAttemptUpdated($tentativa));
+        BroadcastService::dispatch(new StudentDeviceAuthorized($tentativa));
 
         return back()->with('success', "Acesso do estudante {$tentativa->student_name} autorizado com sucesso!");
     }

@@ -41,15 +41,16 @@
                     $ans = $answers->get($q->id);
                     $isDirectInput = $q->isDirectInput();
                     $isEssay = $q->isEssay();
+                    $isSyntactic = $q->isSyntacticAnalysis();
                     $initialLetter = $ans?->initial_answer ? trim($ans->initial_answer) : null;
                     $reviewedLetter = $ans?->reviewed_answer ? trim($ans->reviewed_answer) : null;
                     $chosenLetter = $reviewedLetter ?: $initialLetter;
                     $correctOption = $q->correct_option ? trim(strtoupper($q->correct_option)) : null;
 
-                    $isCorrect = ($isDirectInput || $isEssay)
+                    $isCorrect = ($isDirectInput || $isEssay || $isSyntactic)
                         ? (bool) ($ans?->is_correct_final ?? $ans?->is_correct_initial)
                         : (strtoupper($chosenLetter ?? '') === $correctOption);
-                    $isInitialCorrect = ($isDirectInput || $isEssay)
+                    $isInitialCorrect = ($isDirectInput || $isEssay || $isSyntactic)
                         ? (bool) $ans?->is_correct_initial
                         : (strtoupper($initialLetter ?? '') === $correctOption);
                     $hasReviewDifference = ($reviewedLetter && $reviewedLetter !== $initialLetter);
@@ -71,7 +72,7 @@
                         </div>
 
                         <div class="flex items-center gap-2 flex-wrap">
-                            @if($classroom->collective_review_enabled && ! $isEssay)
+                            @if($classroom->collective_review_enabled && ! $isEssay && ! $isSyntactic)
                                 @if($hasReviewDifference)
                                     <span class="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-bold font-heading bg-sky-blue-100 text-sky-blue-950 border border-sky-blue-300">
                                         <x-lucide-refresh-cw class="w-3.5 h-3.5 text-sky-blue-800" />
@@ -103,7 +104,7 @@
                                     <x-lucide-check-circle class="w-3.5 h-3.5 text-emerald-600" />
                                     <span>Você Acertou</span>
                                 </span>
-                            @elseif($ans?->is_manually_graded && $ans?->manual_score > 0)
+                            @elseif(($ans?->is_manually_graded && $ans?->manual_score > 0) || ($isSyntactic && ($ans?->score ?? 0) > 0))
                                 <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold font-heading bg-broom-100 text-broom-950 border border-broom-300">
                                     <x-lucide-check class="w-3.5 h-3.5 text-broom-800" />
                                     <span>Pontuação Parcial</span>
@@ -208,7 +209,7 @@
                     @endif
 
                     {{-- Histórico Comparativo de Respostas do Estudante --}}
-                    @if($classroom->collective_review_enabled && $initialLetter && ! $isEssay && ! $isDirectInput)
+                    @if($classroom->collective_review_enabled && $initialLetter && ! $isEssay && ! $isDirectInput && ! $isSyntactic)
                         <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                             <div class="p-4 rounded-2xl border border-magnolia-300 bg-white space-y-2">
                                 <div class="flex items-center justify-between">
@@ -251,8 +252,10 @@
                         </div>
                     @endif
 
-                    {{-- Alternativas, Resposta Direta ou Dissertativa --}}
-                    @if($isEssay)
+                    {{-- Alternativas, Resposta Direta, Dissertativa ou Análise Sintática --}}
+                    @if($isSyntactic)
+                        @include('partials._syntactic-analysis-review', ['question' => $q, 'answer' => $ans])
+                    @elseif($isEssay)
                         <div class="p-5 rounded-2xl border border-magnolia-300 bg-magnolia-50/50 space-y-3">
                             <span class="text-xs font-bold font-heading text-cloud-burst-950 uppercase tracking-wider block">
                                 Sua Resposta Dissertativa:

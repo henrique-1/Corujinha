@@ -2,16 +2,21 @@
 
 namespace App\Http\Controllers\Student;
 
+use App\Events\MissionCardSynced;
+use App\Events\MissionGroupUpdated;
 use App\Events\StudentAttemptUpdated;
 use App\Events\StudentJoinedClassroom;
 use App\Http\Controllers\Controller;
 use App\Models\Classroom;
+use App\Models\ClassroomGroup;
+use App\Models\MissionSubmission;
 use App\Models\Question;
 use App\Models\StudentAnswer;
 use App\Models\StudentAttempt;
 use App\Services\BroadcastService;
 use App\Services\MathComparisonService;
 use App\Services\RichTextSanitizer;
+use App\Services\SyntacticAnalysisGrader;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -54,13 +59,115 @@ class ClassroomPlayerController extends Controller
         ]);
 
         $code = strtoupper(trim($validated['code']));
+        $studentName = trim($validated['student_name']);
+        $deviceIdentifier = $request->input('device_identifier');
+        $deviceIdentifier = is_string($deviceIdentifier) && trim($deviceIdentifier) !== '' ? trim($deviceIdentifier) : null;
+
+        // 1) Código de Grupo da Oficina de Missões (GRP-XXXXXX)
+        if ($group = ClassroomGroup::with('classroom')->where('join_code', $code)->first()) {
+            $classroom = $group->classroom;
+            if (! $classroom || ! $classroom->isMissionMode()) {
+                return back()->withInput()->withErrors([
+                    'code' => 'Grupo inválido ou sala indisponível.',
+                ]);
+            }
+
+            $availability = $classroom->accessAvailability();
+            if (! $availability['available']) {
+                return back()->withInput()->withErrors([
+                    'code' => $availability['message'],
+                ]);
+            }
+
+            $normalizedName = mb_strtolower($studentName);
+            $existingMember = $group->members()
+                ->get()
+                ->first(fn ($m) => mb_strtolower(trim($m->student_name)) === $normalizedName);
+
+            if (! $existingMember) {
+                $group->members()->create([
+                    'student_name' => $studentName,
+                    'device_identifier' => $deviceIdentifier,
+                    'joined_at' => now(),
+                ]);
+                BroadcastService::dispatch(new MissionGroupUpdated($group, 'member_joined'));
+                BroadcastService::dispatch(new MissionCardSynced($group, 'member_joined', null, $studentName));
+            }
+
+            $request->session()->regenerate();
+            session([
+                'mission_group_id' => $group->id,
+                'mission_member_name' => $studentName,
+            ]);
+
+            return redirect()->route('estudante.grupo.workspace', $group->join_code);
+        }
+
+        // 2) Código de Missão Publicada para Resolução (MIS-XXXXXX)
+        if ($playGroup = ClassroomGroup::with('classroom')->where('play_code', $code)->first()) {
+            $classroom = $playGroup->classroom;
+            if (! $classroom || ! $playGroup->isPublished()) {
+                return back()->withInput()->withErrors([
+                    'code' => 'Missão ainda não publicada ou indisponível.',
+                ]);
+            }
+
+            $availability = $classroom->accessAvailability();
+            if (! $availability['available']) {
+                return back()->withInput()->withErrors([
+                    'code' => $availability['message'],
+                ]);
+            }
+
+            $submission = $playGroup->submissions()
+                ->where('status', MissionSubmission::STATUS_IN_PROGRESS)
+                ->latest()
+                ->first();
+
+            if (! $submission) {
+                $submission = $playGroup->submissions()->create([
+                    'status' => MissionSubmission::STATUS_IN_PROGRESS,
+                ]);
+            }
+
+            $normalizedName = mb_strtolower($studentName);
+            $existingPlayer = $submission->members()
+                ->get()
+                ->first(fn ($m) => mb_strtolower(trim($m->student_name)) === $normalizedName);
+
+            if (! $existingPlayer) {
+                $submission->members()->create([
+                    'student_name' => $studentName,
+                    'device_identifier' => $deviceIdentifier,
+                    'joined_at' => now(),
+                ]);
+                BroadcastService::dispatch(new MissionGroupUpdated($playGroup, 'player_joined'));
+            }
+
+            $request->session()->regenerate();
+            session([
+                'mission_play_group_id' => $playGroup->id,
+                'mission_submission_id' => $submission->id,
+                'mission_player_name' => $studentName,
+            ]);
+
+            return redirect()->route('estudante.jogar.play', $playGroup->play_code);
+        }
+
+        // 3) Código de Sala de Avaliação Tradicional (AVAL-XXXXXX)
         $classroom = Classroom::where('code', $code)->first();
 
         if (! $classroom) {
             RateLimiter::hit($missKey, 60);
 
             return back()->withInput()->withErrors([
-                'code' => 'Sala de aula não encontrada. Verifique o código com seu professor.',
+                'code' => 'Sala, grupo ou missão não encontrados. Verifique o código com seu professor.',
+            ]);
+        }
+
+        if ($classroom->isMissionMode()) {
+            return back()->withInput()->withErrors([
+                'code' => 'Esta sala é da Oficina de Missões. Use o código do seu grupo (GRP-...) ou o código da missão publicada (MIS-...).',
             ]);
         }
 
@@ -354,6 +461,7 @@ class ClassroomPlayerController extends Controller
 
         $isDirectInput = $question->isDirectInput();
         $isEssay = $question->isEssay();
+        $isSyntacticAnalysis = $question->isSyntacticAnalysis();
         $isTimeout = $request->boolean('is_timeout');
 
         // Sanitização de resposta vazia para null
@@ -362,13 +470,45 @@ class ClassroomPlayerController extends Controller
             $rawAnswer = trim($rawAnswer);
             if ($rawAnswer === '') {
                 $rawAnswer = null;
-            } elseif (! $isDirectInput && ! $isEssay) {
+            } elseif (! $isDirectInput && ! $isEssay && ! $isSyntacticAnalysis) {
                 $rawAnswer = strtoupper($rawAnswer);
             }
         }
         $request->merge(['answer' => $rawAnswer]);
 
-        if ($isEssay) {
+        $questionPoints = (float) ($question->pivot->points ?? 1.0);
+        $customScore = null;
+
+        if ($isSyntacticAnalysis) {
+            $validated = $request->validate([
+                'question_id' => ['required'],
+                'answer' => [$isTimeout ? 'nullable' : 'required', 'nullable', 'string', 'max:100000'],
+                'time_spent' => ['nullable', 'integer', 'min:0'],
+            ], [
+                'answer.required' => 'Complete a análise sintática antes de avançar.',
+            ]);
+
+            $decoded = null;
+            if (! empty($validated['answer'])) {
+                $decoded = json_decode((string) $validated['answer'], true);
+                if (! is_array($decoded) && ! $isTimeout) {
+                    return response()->json([
+                        'error' => 'Formato inválido para a resposta de análise sintática.',
+                    ], 422);
+                }
+            }
+
+            $grading = app(SyntacticAnalysisGrader::class)->grade(
+                $question,
+                is_array($decoded) ? $decoded : null,
+                $questionPoints
+            );
+
+            $givenAnswer = is_array($decoded) ? json_encode($decoded, JSON_UNESCAPED_UNICODE) : null;
+            $isCorrect = $grading['is_correct'];
+            $customScore = $grading['score'];
+            $markers = [];
+        } elseif ($isEssay) {
             $validated = $request->validate([
                 'question_id' => ['required'],
                 'answer' => [$isTimeout ? 'nullable' : 'required', 'nullable', 'string', 'max:50000'],
@@ -464,8 +604,7 @@ class ClassroomPlayerController extends Controller
         }
 
         $seconds = max(0, (int) round(($validated['time_spent'] ?? 0) / 1000));
-        $questionPoints = (float) ($question->pivot->points ?? 1.0);
-        $score = $isCorrect ? $questionPoints : 0.0;
+        $score = $customScore !== null ? $customScore : ($isCorrect ? $questionPoints : 0.0);
 
         $attributes = [
             'student_attempt_id' => $attempt->id,
@@ -722,7 +861,7 @@ class ClassroomPlayerController extends Controller
 
             $initialAnswer = $answerRecord->initial_answer ? trim(strtoupper($answerRecord->initial_answer)) : null;
 
-            if ($revAnswer && $initialAnswer && $revAnswer !== $initialAnswer) {
+            if ($question->isMultipleChoice() && $revAnswer && $initialAnswer && $revAnswer !== $initialAnswer) {
                 $changedCount++;
             }
 
@@ -745,6 +884,15 @@ class ClassroomPlayerController extends Controller
         foreach ($resolvedReviews as $item) {
             $question = $item['question'];
             $answerRecord = $item['answerRecord'];
+
+            if (! $question->isMultipleChoice()) {
+                $answerRecord->update([
+                    'review_reflection' => $item['reflection'],
+                ]);
+
+                continue;
+            }
+
             $finalLetter = $item['revAnswer'] ?: $answerRecord->initial_answer;
             $isCorrectFinal = (trim(strtoupper((string) $finalLetter)) === trim(strtoupper($question->correct_option)));
 

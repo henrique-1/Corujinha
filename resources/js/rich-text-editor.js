@@ -1,5 +1,6 @@
 import { Editor, Extension } from '@tiptap/core';
 import StarterKit from '@tiptap/starter-kit';
+import { TableKit } from '@tiptap/extension-table';
 import { normalizeTextToHtml } from './html-highlight';
 
 const EssayTextAlign = Extension.create({
@@ -76,6 +77,11 @@ export function initRichTextEditor() {
                     },
                 },
             }),
+            TableKit.configure({
+                table: {
+                    resizable: false,
+                },
+            }),
         ],
         content: initialContent,
         editorProps: {
@@ -106,6 +112,8 @@ export function initRichTextEditor() {
     }
 
     const buttons = toolbarEl.querySelectorAll('[data-rte-action]');
+    const tableControlsEl = document.getElementById('rte-table-controls');
+    const tableButtons = document.querySelectorAll('[data-rte-table-action]');
 
     function updateToolbarState() {
         buttons.forEach((btn) => {
@@ -120,6 +128,10 @@ export function initRichTextEditor() {
                 btn.classList.add('bg-white', 'text-cloud-burst-800', 'border-magnolia-300');
             }
         });
+
+        if (tableControlsEl) {
+            tableControlsEl.classList.toggle('hidden', !editor.isActive('table'));
+        }
     }
 
     // Dialog nativo para Hyperlink
@@ -202,6 +214,27 @@ export function initRichTextEditor() {
         });
     });
 
+    tableButtons.forEach((btn) => {
+        btn.addEventListener('click', () => {
+            const action = btn.dataset.rteTableAction;
+            if (action === 'insert-table') {
+                editor.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run();
+            } else if (action === 'add-row-after') {
+                editor.chain().focus().addRowAfter().run();
+            } else if (action === 'delete-row') {
+                editor.chain().focus().deleteRow().run();
+            } else if (action === 'add-column-after') {
+                editor.chain().focus().addColumnAfter().run();
+            } else if (action === 'delete-column') {
+                editor.chain().focus().deleteColumn().run();
+            } else if (action === 'toggle-header-row') {
+                editor.chain().focus().toggleHeaderRow().run();
+            } else if (action === 'delete-table') {
+                editor.chain().focus().deleteTable().run();
+            }
+        });
+    });
+
     updateToolbarState();
     return editor;
 }
@@ -211,10 +244,10 @@ export function initRichTextEditor() {
  * Corpo / Título / Subtítulo, Alinhamentos (esquerda, centro, direita, justificado),
  * Negrito, Itálico, Sublinhado e Taxado.
  */
-export function initEssayEditor({ onChange } = {}) {
-    const mountEl = document.getElementById('essay-editor');
-    const toolbarEl = document.getElementById('essay-toolbar');
-    const blockTypeSelect = document.getElementById('essay-block-type');
+export function initEssayEditor({ onChange, mountId = 'essay-editor', toolbarId = 'essay-toolbar', blockTypeId = 'essay-block-type', initialContent = '' } = {}) {
+    const mountEl = document.getElementById(mountId);
+    const toolbarEl = document.getElementById(toolbarId);
+    const blockTypeSelect = document.getElementById(blockTypeId);
 
     if (!mountEl || !toolbarEl) {
         return null;
@@ -238,11 +271,11 @@ export function initEssayEditor({ onChange } = {}) {
             }),
             EssayTextAlign,
         ],
-        content: '',
+        content: normalizeTextToHtml(initialContent || ''),
         editorProps: {
             attributes: {
                 class: 'rich-text-content min-h-[220px] px-4 py-3 text-sm text-cloud-burst-950 focus:outline-none',
-                'aria-label': 'Resposta Dissertativa',
+                'aria-label': 'Editor de Texto Complexo',
             },
         },
         onUpdate({ editor: ed }) {

@@ -33,6 +33,22 @@
             <x-lucide-link class="w-3.5 h-3.5" />
             <span>Hyperlink</span>
         </button>
+
+        <button type="button" data-rte-table-action="insert-table" title="Inserir tabela 3x3"
+                class="cursor-pointer inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-magnolia-300 bg-white text-cloud-burst-800 text-xs font-bold font-heading hover:border-royal-purple-500 transition">
+            <x-lucide-table class="w-3.5 h-3.5" />
+            <span>Tabela</span>
+        </button>
+    </div>
+
+    <div id="rte-table-controls" class="hidden flex flex-wrap items-center gap-1.5 px-3 py-1.5 bg-royal-purple-50/70 border-b border-royal-purple-200 text-[11px]">
+        <span class="font-bold font-heading text-royal-purple-900 mr-1">Tabela:</span>
+        <button type="button" data-rte-table-action="add-row-after" class="cursor-pointer px-2 py-1 rounded-md bg-white border border-magnolia-300 text-cloud-burst-800 font-semibold hover:border-royal-purple-500 transition">+ Linha</button>
+        <button type="button" data-rte-table-action="delete-row" class="cursor-pointer px-2 py-1 rounded-md bg-white border border-magnolia-300 text-rose-700 font-semibold hover:border-rose-400 transition">− Linha</button>
+        <button type="button" data-rte-table-action="add-column-after" class="cursor-pointer px-2 py-1 rounded-md bg-white border border-magnolia-300 text-cloud-burst-800 font-semibold hover:border-royal-purple-500 transition">+ Coluna</button>
+        <button type="button" data-rte-table-action="delete-column" class="cursor-pointer px-2 py-1 rounded-md bg-white border border-magnolia-300 text-rose-700 font-semibold hover:border-rose-400 transition">− Coluna</button>
+        <button type="button" data-rte-table-action="toggle-header-row" class="cursor-pointer px-2 py-1 rounded-md bg-white border border-magnolia-300 text-cloud-burst-800 font-semibold hover:border-royal-purple-500 transition">Cabeçalho</button>
+        <button type="button" data-rte-table-action="delete-table" class="cursor-pointer px-2 py-1 rounded-md bg-white border border-rose-300 text-rose-700 font-semibold hover:bg-rose-50 transition ml-auto">Excluir Tabela</button>
     </div>
 
     <div id="support-text-editor" class="bg-white"></div>

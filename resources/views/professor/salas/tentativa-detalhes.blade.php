@@ -132,7 +132,7 @@
                                     @endif
                                 </span>
                             @endif
-                            @if(! $q->isEssay() && ! $q->isDirectInput())
+                            @if(! $q->isEssay() && ! $q->isDirectInput() && ! $q->isSyntacticAnalysis())
                                 @if($changedAnswer)
                                     <span class="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-bold font-heading bg-sky-blue-100 text-sky-blue-950 border border-sky-blue-300">
                                         <x-lucide-refresh-cw class="w-3.5 h-3.5 text-sky-blue-800" />
@@ -196,7 +196,11 @@
                             <p class="text-sm font-bold font-heading text-cloud-burst-950" data-math>{{ $q->prompt }}</p>
                         </div>
 
-                        @if($q->isEssay())
+                        @if($q->isSyntacticAnalysis())
+                            <div class="mt-2 text-xs bg-royal-purple-50/70 p-3 rounded-xl border border-royal-purple-200">
+                                <span class="text-cloud-burst-700 font-bold block">Análise Sintática de Frases (Correção Automática Proporcional)</span>
+                            </div>
+                        @elseif($q->isEssay())
                             <div class="mt-2 text-xs bg-royal-purple-50/70 p-3 rounded-xl border border-royal-purple-200">
                                 <span class="text-cloud-burst-700 font-bold block mb-1">Questão Dissertativa (Correção Manual)</span>
                                 @if($q->expected_answer_explanation)
@@ -231,7 +235,11 @@
                     </div>
 
                     {{-- Histórico de Respostas Comparadas --}}
-                    @if($q->isEssay())
+                    @if($q->isSyntacticAnalysis())
+                        <div class="bg-magnolia-50/70 p-5 rounded-2xl border border-magnolia-200 space-y-4">
+                            @include('partials._syntactic-analysis-review', ['question' => $q, 'answer' => $ans])
+                        </div>
+                    @elseif($q->isEssay())
                         <div class="bg-magnolia-50/70 p-5 rounded-2xl border border-magnolia-200 space-y-4">
                             <div class="flex items-center justify-between flex-wrap gap-2">
                                 <span class="text-xs font-extrabold font-heading text-cloud-burst-950 uppercase tracking-wider">

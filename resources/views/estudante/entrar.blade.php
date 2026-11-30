@@ -69,10 +69,10 @@
 
                     <div>
                         <label for="code" class="block text-xs font-bold font-heading text-cloud-burst-950 uppercase tracking-wider mb-1.5">
-                            Código da Sala de Aula <span class="text-shocking-pink-600">*</span>
+                            Código da Sala, Grupo ou Missão <span class="text-shocking-pink-600">*</span>
                         </label>
                         <input id="code" name="code" type="text" required value="{{ old('code', $code) }}"
-                               placeholder="AVAL-XXXXXX" autofocus maxlength="12" data-room-code
+                               placeholder="AVAL-XXXXXX / GRP-XXXXXX / MIS-XXXXXX" autofocus maxlength="12" data-room-code
                                class="w-full px-4 py-3.5 text-lg font-mono font-bold tracking-widest text-center uppercase border-2 border-royal-purple-200 rounded-2xl focus:border-royal-purple-800 focus:ring-4 focus:ring-royal-purple-800/20 focus:outline-none transition text-royal-purple-900 bg-magnolia-50">
                         <p class="text-[11px] text-cloud-burst-800 mt-1 text-center font-medium">Formato com hífen aplicado automaticamente ao digitar.</p>
                     </div>

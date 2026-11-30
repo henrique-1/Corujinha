@@ -48,12 +48,31 @@
 
     @push('scripts')
         <script>
+            window.__WAITING_AUTHORIZATION__ = {
+                broadcastKey: @json($classroom->broadcast_key),
+                attemptId: @json($attempt->uuid),
+                playerUrl: @json(route('estudante.player', ['code' => $classroom->code])),
+                checkUrl: @json(route('estudante.status_autorizacao', ['code' => $classroom->code])),
+            };
+
             (function () {
-                const checkUrl = @json(route('estudante.status_autorizacao', ['code' => $classroom->code]));
+                const cfg = window.__WAITING_AUTHORIZATION__;
                 const statusLabel = document.getElementById('status-label');
 
+                function handleAuthorized(redirectUrl) {
+                    if (window.__WAITING_AUTH_INTERVAL__) {
+                        clearInterval(window.__WAITING_AUTH_INTERVAL__);
+                    }
+                    if (statusLabel) {
+                        statusLabel.innerHTML = '<span class="text-emerald-700 font-bold">Autorizado! Redirecionando...</span>';
+                    }
+                    window.location.href = redirectUrl || cfg.playerUrl;
+                }
+
+                window.__HANDLE_DEVICE_AUTHORIZED__ = handleAuthorized;
+
                 function pollStatus() {
-                    fetch(checkUrl, {
+                    fetch(cfg.checkUrl, {
                         headers: {
                             'Accept': 'application/json',
                             'X-Requested-With': 'XMLHttpRequest',
@@ -62,31 +81,14 @@
                     .then(r => r.json())
                     .then(data => {
                         if (data.authorized && data.redirect) {
-                            if (statusLabel) {
-                                statusLabel.innerHTML = '<span class="text-emerald-700 font-bold">Autorizado! Redirecionando...</span>';
-                            }
-                            window.location.href = data.redirect;
+                            handleAuthorized(data.redirect);
                         }
                     })
                     .catch(() => {});
                 }
 
-                // Polling a cada 3 segundos
-                const interval = setInterval(pollStatus, 3000);
-
-                // WebSocket listener se Echo estiver ativo
-                if (window.Echo) {
-                    const monitorChannel = @json('classroom.monitor.' . $classroom->uuid);
-                    const attemptId = @json($attempt->uuid);
-
-                    window.Echo.private(monitorChannel)
-                        .listen('.student.updated', (e) => {
-                            if (e.attempt && e.attempt.id === attemptId && e.attempt.is_device_authorized) {
-                                clearInterval(interval);
-                                window.location.href = @json(route('estudante.player', ['code' => $classroom->code]));
-                            }
-                        });
-                }
+                // Fallback de polling caso o WebSocket esteja indisponível
+                window.__WAITING_AUTH_INTERVAL__ = setInterval(pollStatus, 5000);
             })();
         </script>
     @endpush

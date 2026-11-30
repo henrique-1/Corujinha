@@ -7,6 +7,7 @@
 import { getSelectionOffsets, renderHtmlWithHighlights } from './html-highlight';
 import { openConfirmDialog } from './dialog-modal';
 import { initEssayEditor } from './rich-text-editor';
+import { renderSyntacticAnalysisPlayer, validateSyntacticAnalysisAnswer } from './syntactic-analysis-player';
 
 export function initClassroomPlayer() {
     const config = window.__CLASSROOM_DATA__;
@@ -534,13 +535,21 @@ export function initClassroomPlayer() {
         const mcContainer = $('multiple-choice-container');
         const diContainer = $('direct-input-container');
         const essayContainer = $('essay-input-container');
+        const syntacticContainer = $('syntactic-analysis-container');
         const reasonContainer = $('reason-container');
 
         if (mcContainer) mcContainer.classList.toggle('hidden', answerType !== 'multiple_choice');
         if (diContainer) diContainer.classList.toggle('hidden', answerType !== 'direct_input');
         if (essayContainer) essayContainer.classList.toggle('hidden', answerType !== 'essay');
+        if (syntacticContainer) syntacticContainer.classList.toggle('hidden', answerType !== 'syntactic_analysis');
 
-        if (answerType === 'essay') {
+        if (answerType === 'syntactic_analysis') {
+            renderSyntacticAnalysisPlayer({
+                container: syntacticContainer,
+                question: q,
+                stateObj: s,
+            });
+        } else if (answerType === 'essay') {
             if (essayEditor) {
                 const targetHtml = s.answer || '';
                 if (essayEditor.getHTML() !== targetHtml) {
@@ -634,7 +643,13 @@ export function initClassroomPlayer() {
         if (!isTimeout) {
             const answerType = q.answer_type || 'multiple_choice';
 
-            if (answerType === 'essay') {
+            if (answerType === 'syntactic_analysis') {
+                const err = validateSyntacticAnalysisAnswer(q, s);
+                if (err) {
+                    toast(err);
+                    return false;
+                }
+            } else if (answerType === 'essay') {
                 const plainText = (essayEditor ? essayEditor.getText() : (s.answer || '').replace(/<[^>]*>/g, '')).trim();
                 if (!plainText) {
                     toast('Digite a sua resposta dissertativa antes de avançar.');

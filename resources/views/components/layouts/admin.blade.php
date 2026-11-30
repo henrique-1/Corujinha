@@ -45,6 +45,10 @@
                             <x-lucide-file-text class="w-4 h-4" />
                             <span>Avaliações</span>
                         </a>
+                        <a href="{{ route('professor.missoes.index') }}" class="flex items-center gap-1.5 px-3 py-2 rounded-xl text-sm font-semibold transition {{ request()->routeIs('professor.missoes.*') ? 'bg-royal-purple-800 text-white' : 'text-royal-purple-200 hover:bg-royal-purple-900 hover:text-white' }}">
+                            <x-lucide-compass class="w-4 h-4" />
+                            <span>Oficina de Missões</span>
+                        </a>
                         <a href="{{ route('professor.perguntas.index') }}" class="flex items-center gap-1.5 px-3 py-2 rounded-xl text-sm font-semibold transition {{ request()->routeIs('professor.perguntas.*') ? 'bg-royal-purple-800 text-white' : 'text-royal-purple-200 hover:bg-royal-purple-900 hover:text-white' }}">
                             <x-lucide-help-circle class="w-4 h-4" />
                             <span>Banco de Perguntas</span>

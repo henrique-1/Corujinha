@@ -28,9 +28,15 @@
 
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div class="p-3.5 rounded-xl bg-gray-50 border border-magnolia-200">
-                        <span class="block text-[11px] font-bold text-cloud-burst-700 uppercase tracking-wider mb-1">Avaliação Aplicada</span>
-                        <span class="text-sm font-bold font-heading text-cloud-burst-950">{{ $classroom->assessment->title }}</span>
-                        <span class="block text-xs text-cloud-burst-600 mt-0.5">{{ $totalQuestions }} questão(ões)</span>
+                        @if($classroom->isMissionMode())
+                            <span class="block text-[11px] font-bold text-cloud-burst-700 uppercase tracking-wider mb-1">Modalidade</span>
+                            <span class="text-sm font-bold font-heading text-royal-purple-800">Oficina de Missões</span>
+                            <span class="block text-xs text-cloud-burst-600 mt-0.5">{{ $classroom->groups->count() }} grupo(s) configurado(s)</span>
+                        @else
+                            <span class="block text-[11px] font-bold text-cloud-burst-700 uppercase tracking-wider mb-1">Avaliação Aplicada</span>
+                            <span class="text-sm font-bold font-heading text-cloud-burst-950">{{ $classroom->assessment?->title ?? '—' }}</span>
+                            <span class="block text-xs text-cloud-burst-600 mt-0.5">{{ $totalQuestions }} questão(ões)</span>
+                        @endif
                     </div>
                     <div class="p-3.5 rounded-xl bg-gray-50 border border-magnolia-200">
                         <span class="block text-[11px] font-bold text-cloud-burst-700 uppercase tracking-wider mb-1">Código da Sala</span>
@@ -38,6 +44,55 @@
                     </div>
                 </div>
 
+                @if($classroom->isMissionMode())
+                    <div class="pt-2 border-t border-royal-purple-100 space-y-4">
+                        <div>
+                            <label for="mission_proposal_id" class="block text-xs font-bold text-cloud-burst-950 uppercase tracking-wider mb-1.5">
+                                Proposta da Oficina de Missões <span class="text-shocking-pink-600">*</span>
+                            </label>
+                            <select id="mission_proposal_id" name="mission_proposal_id" required
+                                    class="w-full px-4 py-3 text-sm border border-royal-purple-200 rounded-xl focus:border-royal-purple-800 focus:ring-2 focus:ring-royal-purple-200 focus:outline-none bg-white transition">
+                                @foreach($missionProposals as $proposal)
+                                    <option value="{{ $proposal->uuid }}" {{ old('mission_proposal_id', $classroom->missionProposal?->uuid) == $proposal->uuid ? 'selected' : '' }}>
+                                        {{ $proposal->title }} ({{ $proposal->themes_count }} {{ $proposal->themes_count === 1 ? 'tema' : 'temas' }})
+                                    </option>
+                                @endforeach
+                            </select>
+                        </div>
+
+                        <div class="space-y-2.5">
+                            <span class="block text-xs font-bold text-cloud-burst-950 uppercase tracking-wider">
+                                Grupos da Sala
+                            </span>
+                            <div id="edit-groups-list" class="space-y-2">
+                                @foreach($classroom->groups as $idx => $group)
+                                    <div class="flex items-center gap-2.5 p-2.5 rounded-xl border border-royal-purple-200 bg-magnolia-50/50" data-edit-group-row>
+                                        <input type="hidden" name="groups[{{ $idx }}][uuid]" value="{{ $group->uuid }}">
+                                        <span class="px-2.5 py-1 rounded-lg bg-royal-purple-100 text-royal-purple-900 font-mono text-xs font-bold shrink-0">
+                                            {{ $group->join_code }}
+                                        </span>
+                                        <input type="text" name="groups[{{ $idx }}][name]" required value="{{ old("groups.{$idx}.name", $group->name) }}"
+                                               class="grow px-3 py-1.5 text-sm border border-royal-purple-200 rounded-lg bg-white focus:border-royal-purple-800 focus:outline-none">
+                                        <button type="button" data-remove-group-row
+                                                class="cursor-pointer text-xs font-bold text-rose-700 hover:text-rose-900 px-2 py-1">
+                                            Remover
+                                        </button>
+                                    </div>
+                                @endforeach
+                            </div>
+                        </div>
+
+                        <div>
+                            <label for="new_groups_count" class="block text-xs font-bold text-cloud-burst-950 uppercase tracking-wider mb-1">
+                                Adicionar Novos Grupos
+                            </label>
+                            <input id="new_groups_count" name="new_groups_count" type="number" min="0" max="30"
+                                   value="{{ old('new_groups_count', 0) }}"
+                                   class="w-32 px-3.5 py-2 text-sm font-mono font-bold text-center border border-royal-purple-200 rounded-xl focus:border-royal-purple-800 focus:outline-none">
+                            <p class="text-[11px] text-cloud-burst-600 mt-1">Informe quantos novos grupos deseja gerar com códigos inéditos.</p>
+                        </div>
+                    </div>
+                @else
                 {{-- Modo de Jogo da Sala (Corujinha vs Corujão) --}}
                 <div class="pt-2 border-t border-royal-purple-100 space-y-3">
                     <div class="flex items-center justify-between flex-wrap gap-2">
@@ -131,6 +186,7 @@
                         </div>
                     </div>
                 </div>
+                @endif
 
                 {{-- Agendamento de Abertura e Fechamento (Lição de Casa) --}}
                 <div class="pt-2 border-t border-royal-purple-100 space-y-3">
@@ -231,6 +287,17 @@
                 reviewToggle?.addEventListener('change', syncReviewLimitState);
                 syncGameMode();
                 syncReviewLimitState();
+
+                document.getElementById('edit-groups-list')?.addEventListener('click', (event) => {
+                    const btn = event.target.closest('[data-remove-group-row]');
+                    if (!btn) return;
+                    const rows = document.querySelectorAll('[data-edit-group-row]');
+                    if (rows.length <= 1) {
+                        alert('A sala precisa manter pelo menos 1 grupo.');
+                        return;
+                    }
+                    btn.closest('[data-edit-group-row]')?.remove();
+                });
             });
         </script>
     @endpush

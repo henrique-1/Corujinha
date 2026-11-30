@@ -91,10 +91,22 @@
                                     @endif
                                 </td>
                                 <td class="py-4 px-6 text-cloud-burst-800">
-                                    {{ $sala->assessment->title }}
+                                    @if($sala->isMissionMode())
+                                        <span class="inline-flex items-center gap-1.5 text-xs font-bold text-royal-purple-800 bg-royal-purple-50 px-2.5 py-0.5 rounded-full border border-royal-purple-200 mb-1">
+                                            <x-lucide-compass class="w-3.5 h-3.5" />
+                                            <span>Oficina de Missões</span>
+                                        </span>
+                                        <div class="text-sm font-medium">{{ $sala->missionProposal?->title ?? 'Proposta removida' }}</div>
+                                    @else
+                                        {{ $sala->assessment?->title ?? '—' }}
+                                    @endif
                                 </td>
                                 <td class="py-4 px-6">
-                                    @if($sala->collective_review_enabled)
+                                    @if($sala->isMissionMode())
+                                        <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold font-heading bg-royal-purple-100 text-royal-purple-900 border border-royal-purple-200">
+                                            <span>Colaborativa em Grupos</span>
+                                        </span>
+                                    @elseif($sala->collective_review_enabled)
                                         <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold font-heading bg-emerald-100 text-emerald-800 border border-emerald-200">
                                             <x-lucide-check-circle class="w-3.5 h-3.5 text-emerald-600" />
                                             <span>Ativa (até {{ $sala->effectiveMaxReviewChanges() }} alt.)</span>
@@ -108,7 +120,11 @@
                                 <td class="py-4 px-6">
                                     <span class="text-xs font-bold font-heading text-cloud-burst-800 flex items-center gap-1">
                                         <x-lucide-users class="w-3.5 h-3.5 text-royal-purple-800" />
-                                        <span id="classroom-students-count-{{ $sala->uuid }}">{{ $sala->student_attempts_count }} aluno(s)</span>
+                                        @if($sala->isMissionMode())
+                                            <span>{{ $sala->groups_count }} grupo(s)</span>
+                                        @else
+                                            <span id="classroom-students-count-{{ $sala->uuid }}">{{ $sala->student_attempts_count }} aluno(s)</span>
+                                        @endif
                                     </span>
                                 </td>
                                 <td class="py-4 px-6">
@@ -117,19 +133,21 @@
                                             <x-lucide-bar-chart-2 class="w-3.5 h-3.5" />
                                             <span>Painel</span>
                                         </a>
-                                        <form action="{{ route('professor.salas.devolutiva.enter', $sala) }}" method="POST" class="inline"
-                                              @if($sala->is_active)
-                                                  data-confirm="Ao entrar na Devolutiva, a sala será fechada definitivamente para novas respostas e não poderá mais ser reaberta. Deseja continuar?"
-                                                  data-confirm-title="Entrar na Devolutiva"
-                                                  data-confirm-ok="Fechar Sala e Abrir Devolutiva"
-                                                  data-confirm-tone="primary"
-                                              @endif>
-                                            @csrf
-                                            <button type="submit" class="cursor-pointer inline-flex items-center gap-1 text-xs font-bold font-heading text-white bg-royal-purple-800 hover:bg-royal-purple-900 px-3 py-1.5 rounded-lg shadow-2xs transition">
-                                                <x-lucide-presentation class="w-3.5 h-3.5" />
-                                                <span>Devolutiva</span>
-                                            </button>
-                                        </form>
+                                        @if($sala->isAssessmentMode())
+                                            <form action="{{ route('professor.salas.devolutiva.enter', $sala) }}" method="POST" class="inline"
+                                                  @if($sala->is_active)
+                                                      data-confirm="Ao entrar na Devolutiva, a sala será fechada definitivamente para novas respostas e não poderá mais ser reaberta. Deseja continuar?"
+                                                      data-confirm-title="Entrar na Devolutiva"
+                                                      data-confirm-ok="Fechar Sala e Abrir Devolutiva"
+                                                      data-confirm-tone="primary"
+                                                  @endif>
+                                                @csrf
+                                                <button type="submit" class="cursor-pointer inline-flex items-center gap-1 text-xs font-bold font-heading text-white bg-royal-purple-800 hover:bg-royal-purple-900 px-3 py-1.5 rounded-lg shadow-2xs transition">
+                                                    <x-lucide-presentation class="w-3.5 h-3.5" />
+                                                    <span>Devolutiva</span>
+                                                </button>
+                                            </form>
+                                        @endif
                                         <a href="{{ route('professor.salas.edit', $sala) }}" class="cursor-pointer inline-flex items-center gap-1 text-xs font-bold font-heading text-cloud-burst-800 hover:bg-magnolia-100 bg-white px-3 py-1.5 rounded-lg border border-magnolia-300 transition">
                                             <x-lucide-edit class="w-3.5 h-3.5" />
                                             <span>Editar</span>

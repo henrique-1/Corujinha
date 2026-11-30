@@ -80,7 +80,15 @@
                             @endif
                         </div>
                         <span class="text-xs font-bold font-heading px-3 py-1 rounded-full bg-broom-100 text-broom-950 border border-broom-300">
-                            Sua resposta anterior: <b>Alternativa {{ $initialLetter ?: '—' }}</b>
+                            @if($q->isSyntacticAnalysis())
+                                Sua resposta anterior: <b>Análise Sintática</b>
+                            @elseif($q->isEssay())
+                                Sua resposta anterior: <b>Resposta Dissertativa</b>
+                            @elseif($q->isDirectInput())
+                                Sua resposta anterior: <b>{{ $initialLetter ?: '—' }}</b>
+                            @else
+                                Sua resposta anterior: <b>Alternativa {{ $initialLetter ?: '—' }}</b>
+                            @endif
                         </span>
                     </div>
 
@@ -107,29 +115,90 @@
                         <p class="text-base font-bold font-heading text-cloud-burst-950">{{ $q->prompt }}</p>
                     </div>
 
-                    {{-- Alternativas para Revisão --}}
-                    <div>
-                        <p class="text-xs font-bold font-heading text-cloud-burst-800 uppercase tracking-wider mb-2">
-                            Selecione sua resposta final (rever ou manter):
-                        </p>
-                        <div class="space-y-2">
-                            @foreach($q->options as $opt)
-                                <label class="flex items-start gap-3 p-3.5 rounded-xl border border-gray-200 hover:border-emerald-300 hover:bg-emerald-50/20 cursor-pointer transition has-checked:border-emerald-500 has-checked:bg-emerald-50/40 has-disabled:opacity-50 has-disabled:cursor-not-allowed">
-                                    <input type="radio"
-                                           name="reviews[{{ $q->uuid }}][reviewed_answer]"
-                                           value="{{ $opt->letter }}"
-                                           data-question-review="{{ $q->uuid }}"
-                                           data-initial-answer="{{ $initialLetter }}"
-                                           {{ ($ans?->reviewed_answer ?: $initialLetter) === $opt->letter ? 'checked' : '' }}
-                                           class="mt-1 text-emerald-600 focus:ring-emerald-500 w-4 h-4">
-                                    <div>
-                                        <span class="font-bold font-heading text-sm text-cloud-burst-950">{{ $opt->letter }})</span>
-                                        <span class="text-sm text-cloud-burst-900 ml-1">{{ $opt->text }}</span>
+                    {{-- Alternativas para Revisão ou Resumo da Resposta Enviada --}}
+                    @if($q->isSyntacticAnalysis())
+                        @php
+                            $decodedReviewSyntactic = $initialLetter ? json_decode((string) $initialLetter, true) : null;
+                            $reviewSentencesConfig = collect($q->syntactic_config['sentences'] ?? [])->keyBy('id');
+                        @endphp
+                        <div class="bg-magnolia-50/70 p-4 rounded-2xl border border-magnolia-200 space-y-3">
+                            <p class="text-xs font-bold font-heading text-cloud-burst-800 uppercase tracking-wider m-0">
+                                Suas marcações na Análise Sintática:
+                            </p>
+                            @if(is_array($decodedReviewSyntactic) && ! empty($decodedReviewSyntactic['sentences']))
+                                @foreach($decodedReviewSyntactic['sentences'] as $sIdx => $sentAns)
+                                    @php
+                                        $sentCfg = $reviewSentencesConfig->get($sentAns['sentence_id'] ?? '');
+                                        $sentTokens = is_array($sentCfg['tokens'] ?? null) ? $sentCfg['tokens'] : [];
+                                    @endphp
+                                    <div class="bg-white p-3.5 rounded-xl border border-magnolia-200 space-y-2">
+                                        <p class="text-xs font-bold text-cloud-burst-950 m-0">
+                                            Frase {{ $sIdx + 1 }}: {{ $sentCfg['text'] ?? '' }}
+                                        </p>
+                                        <div class="flex flex-wrap gap-1.5">
+                                            @forelse(($sentAns['annotations'] ?? []) as $ann)
+                                                @php
+                                                    $start = (int) ($ann['start_token'] ?? 0);
+                                                    $end = (int) ($ann['end_token'] ?? 0);
+                                                    $slice = implode(' ', array_slice($sentTokens, $start, max(0, $end - $start + 1)));
+                                                    $labelName = \App\Support\SyntacticAnalysisTaxonomy::labelName($ann['label'] ?? null);
+                                                @endphp
+                                                <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-royal-purple-50 border border-royal-purple-200 text-xs">
+                                                    <strong class="text-royal-purple-900">[{{ $slice ?: '—' }}]</strong>
+                                                    <span class="text-cloud-burst-800">→ {{ $labelName }}</span>
+                                                </span>
+                                            @empty
+                                                <span class="text-xs text-cloud-burst-500 italic">Nenhuma marcação enviada.</span>
+                                            @endforelse
+                                        </div>
                                     </div>
-                                </label>
-                            @endforeach
+                                @endforeach
+                            @else
+                                <p class="text-xs text-cloud-burst-500 italic m-0">Nenhuma marcação registrada.</p>
+                            @endif
                         </div>
-                    </div>
+                    @elseif($q->isEssay())
+                        <div class="bg-magnolia-50/70 p-4 rounded-2xl border border-magnolia-200 space-y-2">
+                            <p class="text-xs font-bold font-heading text-cloud-burst-800 uppercase tracking-wider m-0">
+                                Sua resposta dissertativa enviada:
+                            </p>
+                            <div class="bg-white p-4 rounded-xl border border-magnolia-200 rich-text-content text-sm text-cloud-burst-950">
+                                {!! $initialLetter ? \App\Services\RichTextSanitizer::toEssayHtml($initialLetter) : '<span class="text-cloud-burst-500 italic">Nenhuma resposta enviada.</span>' !!}
+                            </div>
+                        </div>
+                    @elseif($q->isDirectInput())
+                        <div class="bg-magnolia-50/70 p-4 rounded-2xl border border-magnolia-200 space-y-2">
+                            <p class="text-xs font-bold font-heading text-cloud-burst-800 uppercase tracking-wider m-0">
+                                Sua resposta digitada:
+                            </p>
+                            <div class="bg-white p-3 rounded-xl border border-magnolia-200 font-bold text-sm text-cloud-burst-950" data-math>
+                                {{ $initialLetter ? '$' . $initialLetter . '$' : '—' }}
+                            </div>
+                        </div>
+                    @else
+                        <div>
+                            <p class="text-xs font-bold font-heading text-cloud-burst-800 uppercase tracking-wider mb-2">
+                                Selecione sua resposta final (rever ou manter):
+                            </p>
+                            <div class="space-y-2">
+                                @foreach($q->options as $opt)
+                                    <label class="flex items-start gap-3 p-3.5 rounded-xl border border-gray-200 hover:border-emerald-300 hover:bg-emerald-50/20 cursor-pointer transition has-checked:border-emerald-500 has-checked:bg-emerald-50/40 has-disabled:opacity-50 has-disabled:cursor-not-allowed">
+                                        <input type="radio"
+                                               name="reviews[{{ $q->uuid }}][reviewed_answer]"
+                                               value="{{ $opt->letter }}"
+                                               data-question-review="{{ $q->uuid }}"
+                                               data-initial-answer="{{ $initialLetter }}"
+                                               {{ ($ans?->reviewed_answer ?: $initialLetter) === $opt->letter ? 'checked' : '' }}
+                                               class="mt-1 text-emerald-600 focus:ring-emerald-500 w-4 h-4">
+                                        <div>
+                                            <span class="font-bold font-heading text-sm text-cloud-burst-950">{{ $opt->letter }})</span>
+                                            <span class="text-sm text-cloud-burst-900 ml-1">{{ $opt->text }}</span>
+                                        </div>
+                                    </label>
+                                @endforeach
+                            </div>
+                        </div>
+                    @endif
 
                     {{-- Campo 4: Justificativa pós-correção coletiva --}}
                     <div class="bg-emerald-50/50 p-5 rounded-2xl border border-emerald-200 space-y-2">

@@ -13,10 +13,12 @@ use App\Models\StudentAttempt;
 use App\Models\TeachingArea;
 use App\Services\BroadcastService;
 use App\Services\RichTextSanitizer;
+use App\Support\SyntacticAnalysisTaxonomy;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
@@ -134,6 +136,10 @@ class QuestionController extends Controller
 
         $answerConfig = $this->resolveAnswerConfiguration($request, $validated);
 
+        $syntacticConfig = $answerConfig['answer_type'] === 'syntactic_analysis'
+            ? $this->normalizeSyntacticConfig($validated['syntactic_config'] ?? null)
+            : null;
+
         $question = Question::create([
             'user_id' => Auth::id(),
             'folder_id' => $folderId,
@@ -141,6 +147,7 @@ class QuestionController extends Controller
             'focus_terms' => $focusPayload['focus_terms'],
             'area' => $validated['area'] ?? null,
             'answer_type' => $answerConfig['answer_type'],
+            'syntactic_config' => $syntacticConfig,
             'expected_answer' => $answerConfig['answer_type'] === 'direct_input' ? ($validated['expected_answer'] ?? null) : null,
             'expected_answer_explanation' => $validated['expected_answer_explanation'] ?? null,
             'expected_answer_image_path' => $expectedAnswerImagePath,
@@ -252,12 +259,17 @@ class QuestionController extends Controller
 
         $answerConfig = $this->resolveAnswerConfiguration($request, $validated);
 
+        $syntacticConfig = $answerConfig['answer_type'] === 'syntactic_analysis'
+            ? $this->normalizeSyntacticConfig($validated['syntactic_config'] ?? null)
+            : null;
+
         $pergunta->update([
             'folder_id' => $folderId,
             'focus' => $focusPayload['focus'],
             'focus_terms' => $focusPayload['focus_terms'],
             'area' => $validated['area'] ?? null,
             'answer_type' => $answerConfig['answer_type'],
+            'syntactic_config' => $syntacticConfig,
             'expected_answer' => $answerConfig['answer_type'] === 'direct_input' ? ($validated['expected_answer'] ?? null) : null,
             'expected_answer_explanation' => $validated['expected_answer_explanation'] ?? null,
             'expected_answer_image_path' => $expectedAnswerImagePath,
@@ -444,8 +456,9 @@ class QuestionController extends Controller
             'focus_terms.*' => ['string', 'max:255'],
             'folder_id' => ['nullable'],
             'area' => ['nullable', 'string', 'max:100'],
-            'answer_type' => ['nullable', 'in:multiple_choice,direct_input,essay'],
-            'portuguese_subtype' => ['nullable', 'in:descriptors,simple_choice,essay'],
+            'answer_type' => ['nullable', 'in:multiple_choice,direct_input,essay,syntactic_analysis'],
+            'portuguese_subtype' => ['nullable', 'in:descriptors,simple_choice,essay,syntactic_analysis'],
+            'syntactic_config' => ['nullable'],
             'grade_level' => ['nullable', 'string', 'max:100'],
             'time_limit_seconds' => ['nullable', 'integer', 'min:30', 'max:3600'],
             'support_title' => ['nullable', 'string', 'max:255'],
@@ -470,12 +483,13 @@ class QuestionController extends Controller
         ];
 
         $isEssay = $isPortuguese && ($answerType === 'essay' || $portugueseSubtype === 'essay');
+        $isSyntacticAnalysis = $isPortuguese && ($answerType === 'syntactic_analysis' || $portugueseSubtype === 'syntactic_analysis');
 
         if ($isMath && $answerType === 'direct_input') {
             $rules['expected_answer'] = ['required', 'string', 'max:2000'];
             $rules['correct_option'] = ['nullable'];
             $rules['options'] = ['nullable', 'array'];
-        } elseif ($isEssay) {
+        } elseif ($isEssay || $isSyntacticAnalysis) {
             $rules['correct_option'] = ['nullable'];
             $rules['options'] = ['nullable', 'array'];
         } else {
@@ -486,7 +500,7 @@ class QuestionController extends Controller
             $rules['options.*.feedback'] = ['nullable', 'string'];
         }
 
-        return $request->validate($rules, [
+        $validated = $request->validate($rules, [
             'prompt.required' => 'Informe o comando / enunciado da pergunta.',
             'expected_answer.required' => 'Cadastre a resposta esperada para esta pergunta de matemática.',
             'expected_answer_image.image' => 'A foto da resolução esperada deve ser uma imagem válida (JPG, PNG, WEBP).',
@@ -498,6 +512,18 @@ class QuestionController extends Controller
             'correct_option.required' => 'Selecione qual alternativa é o gabarito correto.',
             'options.*.text.required' => 'Preencha o texto de todas as 5 alternativas (A até E).',
         ]);
+
+        if ($isSyntacticAnalysis) {
+            $normalized = $this->normalizeSyntacticConfig($request->input('syntactic_config'));
+            if (empty($normalized['sentences'])) {
+                throw ValidationException::withMessages([
+                    'syntactic_config' => 'Cadastre pelo menos 1 frase com ao menos 1 marcação sintática.',
+                ]);
+            }
+            $validated['syntactic_config'] = $normalized;
+        }
+
+        return $validated;
     }
 
     /**
@@ -524,6 +550,16 @@ class QuestionController extends Controller
 
         if ($isPortuguese) {
             $subtype = $validated['portuguese_subtype'] ?? null;
+            if ($subtype === 'syntactic_analysis' || ($validated['answer_type'] ?? '') === 'syntactic_analysis') {
+                return [
+                    'answer_type' => 'syntactic_analysis',
+                    'require_command_highlight' => false,
+                    'require_clue_highlight' => false,
+                    'require_justification' => false,
+                    'is_portuguese_descriptors' => false,
+                ];
+            }
+
             if ($subtype === 'essay' || ($validated['answer_type'] ?? '') === 'essay') {
                 return [
                     'answer_type' => 'essay',
@@ -559,6 +595,99 @@ class QuestionController extends Controller
             'require_clue_highlight' => false,
             'require_justification' => $request->boolean('require_justification', false),
             'is_portuguese_descriptors' => false,
+        ];
+    }
+
+    /**
+     * Normaliza e valida a estrutura JSON de análise sintática enviada pelo formulário.
+     *
+     * @return array{mode: string, allowed_categories: array<int, string>, sentences: array<int, array<string, mixed>>}
+     */
+    private function normalizeSyntacticConfig(mixed $raw): array
+    {
+        $decoded = is_string($raw) ? json_decode($raw, true) : $raw;
+        if (! is_array($decoded)) {
+            throw ValidationException::withMessages([
+                'syntactic_config' => 'Configuração de análise sintática inválida.',
+            ]);
+        }
+
+        $mode = ($decoded['mode'] ?? 'guided') === 'free' ? 'free' : 'guided';
+        $allowedCategories = array_values(array_filter(
+            (array) ($decoded['allowed_categories'] ?? []),
+            fn ($cat) => is_string($cat) && SyntacticAnalysisTaxonomy::isValidCategory($cat)
+        ));
+
+        $sentences = [];
+        foreach ((array) ($decoded['sentences'] ?? []) as $sIdx => $sentence) {
+            if (! is_array($sentence)) {
+                continue;
+            }
+            $text = trim((string) ($sentence['text'] ?? ''));
+            if ($text === '') {
+                continue;
+            }
+
+            $tokens = SyntacticAnalysisTaxonomy::tokenize($text);
+            if (empty($tokens)) {
+                continue;
+            }
+
+            $annotations = [];
+            foreach ((array) ($sentence['annotations'] ?? []) as $aIdx => $ann) {
+                if (! is_array($ann)) {
+                    continue;
+                }
+                $start = (int) ($ann['start_token'] ?? -1);
+                $end = (int) ($ann['end_token'] ?? -1);
+                $label = trim((string) ($ann['label'] ?? ''));
+                $category = trim((string) ($ann['category'] ?? ''));
+
+                if ($start < 0 || $end < $start || $end >= count($tokens)) {
+                    throw ValidationException::withMessages([
+                        'syntactic_config' => 'Um dos trechos selecionados está fora dos limites da frase.',
+                    ]);
+                }
+
+                if (! SyntacticAnalysisTaxonomy::isValidLabel($label)) {
+                    throw ValidationException::withMessages([
+                        'syntactic_config' => 'Classificação sintática inválida na frase '.($sIdx + 1).'.',
+                    ]);
+                }
+
+                $sliceText = implode(' ', array_slice($tokens, $start, $end - $start + 1));
+
+                $annotations[] = [
+                    'id' => ! empty($ann['id']) ? (string) $ann['id'] : 's'.($sIdx + 1).'_a'.($aIdx + 1),
+                    'start_token' => $start,
+                    'end_token' => $end,
+                    'text' => $sliceText,
+                    'category' => SyntacticAnalysisTaxonomy::isValidCategory($category) ? $category : '',
+                    'label' => $label,
+                    'feedback' => isset($ann['feedback']) && trim((string) $ann['feedback']) !== ''
+                        ? trim((string) $ann['feedback'])
+                        : null,
+                ];
+            }
+
+            if (empty($annotations)) {
+                throw ValidationException::withMessages([
+                    'syntactic_config' => 'Cada frase cadastrada deve ter pelo menos 1 marcação sintática.',
+                ]);
+            }
+
+            $sentences[] = [
+                'id' => ! empty($sentence['id']) ? (string) $sentence['id'] : 's'.($sIdx + 1),
+                'text' => $text,
+                'tokens' => $tokens,
+                'annotations' => $annotations,
+            ];
+        }
+
+        return [
+            'mode' => $mode,
+            'allowed_categories' => $allowedCategories,
+            'sentences' => $sentences,
         ];
     }
 

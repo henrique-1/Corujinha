@@ -22,6 +22,7 @@ class Question extends Model
         'focus_terms',
         'area',
         'answer_type',
+        'syntactic_config',
         'grade_level',
         'time_limit_seconds',
         'support_type',
@@ -47,6 +48,7 @@ class Question extends Model
         'user_id',
         'support_image_path',
         'expected_answer_image_path',
+        'syntactic_config',
         'correct_option',
         'expected_answer',
         'expected_answer_explanation',
@@ -64,6 +66,7 @@ class Question extends Model
             'require_justification' => 'boolean',
             'time_limit_seconds' => 'integer',
             'focus_terms' => 'array',
+            'syntactic_config' => 'array',
         ];
     }
 
@@ -316,9 +319,14 @@ class Question extends Model
         return ($this->answer_type ?? 'multiple_choice') === 'essay';
     }
 
+    public function isSyntacticAnalysis(): bool
+    {
+        return ($this->answer_type ?? 'multiple_choice') === 'syntactic_analysis';
+    }
+
     public function isMultipleChoice(): bool
     {
-        return ! $this->isDirectInput() && ! $this->isEssay();
+        return ! $this->isDirectInput() && ! $this->isEssay() && ! $this->isSyntacticAnalysis();
     }
 
     public function isMathArea(): bool
@@ -351,10 +359,57 @@ class Question extends Model
             'require_command_highlight' => (bool) $this->require_command_highlight,
             'require_clue_highlight' => (bool) $this->require_clue_highlight,
             'require_justification' => (bool) ($this->require_justification ?? true),
-            'options' => $this->isEssay() ? [] : $this->options->map(fn (QuestionOption $opt): array => [
+            'options' => ($this->isEssay() || $this->isSyntacticAnalysis()) ? [] : $this->options->map(fn (QuestionOption $opt): array => [
                 'letter' => $opt->letter,
                 'text' => $opt->text,
             ])->values()->all(),
+            'syntactic_config' => $this->isSyntacticAnalysis() ? $this->toPlayerSyntacticConfig() : null,
+        ];
+    }
+
+    /**
+     * Serializa a configuração sintática sem expor os rótulos ou feedbacks do gabarito ao estudante.
+     *
+     * @return array<string, mixed>|null
+     */
+    public function toPlayerSyntacticConfig(): ?array
+    {
+        if (! $this->isSyntacticAnalysis() || ! is_array($this->syntactic_config)) {
+            return null;
+        }
+
+        $config = $this->syntactic_config;
+        $mode = ($config['mode'] ?? 'guided') === 'free' ? 'free' : 'guided';
+        $sentences = [];
+
+        foreach ((array) ($config['sentences'] ?? []) as $sentence) {
+            if (! is_array($sentence)) {
+                continue;
+            }
+
+            $entry = [
+                'id' => (string) ($sentence['id'] ?? ''),
+                'text' => (string) ($sentence['text'] ?? ''),
+                'tokens' => array_values((array) ($sentence['tokens'] ?? [])),
+            ];
+
+            if ($mode === 'guided') {
+                $entry['annotations'] = array_values(array_map(fn (array $ann): array => [
+                    'id' => (string) ($ann['id'] ?? ''),
+                    'start_token' => (int) ($ann['start_token'] ?? 0),
+                    'end_token' => (int) ($ann['end_token'] ?? 0),
+                    'text' => (string) ($ann['text'] ?? ''),
+                    'category' => (string) ($ann['category'] ?? ''),
+                ], array_filter((array) ($sentence['annotations'] ?? []), 'is_array')));
+            }
+
+            $sentences[] = $entry;
+        }
+
+        return [
+            'mode' => $mode,
+            'allowed_categories' => array_values((array) ($config['allowed_categories'] ?? [])),
+            'sentences' => $sentences,
         ];
     }
 }

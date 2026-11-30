@@ -55,5 +55,6 @@
 <body class="bg-magnolia-100 text-cloud-burst-950 font-sans antialiased min-h-screen flex flex-col">
     {{ $slot }}
     <x-cookie-banner />
+    @stack('scripts')
 </body>
 </html>

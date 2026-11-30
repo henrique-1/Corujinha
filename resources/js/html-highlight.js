@@ -10,8 +10,11 @@ function loadDOMPurify() {
     return domPurifyPromise;
 }
 
-const ALLOWED_ELEMENTS = ['p', 'br', 'strong', 'b', 'em', 'i', 'u', 's', 'del', 'a'];
-const ALLOWED_ATTRIBUTES = ['href', 'target', 'rel'];
+const ALLOWED_ELEMENTS = [
+    'p', 'br', 'strong', 'b', 'em', 'i', 'u', 's', 'del', 'a',
+    'table', 'thead', 'tbody', 'tfoot', 'tr', 'th', 'td', 'colgroup', 'col',
+];
+const ALLOWED_ATTRIBUTES = ['href', 'target', 'rel', 'colspan', 'rowspan'];
 
 function escapeHtmlText(str) {
     return String(str ?? '')
@@ -29,7 +32,7 @@ export function normalizeTextToHtml(raw) {
     const str = String(raw ?? '');
     if (!str.trim()) return '';
 
-    const hasHtml = /<\s*\/?\s*(p|br|strong|b|em|i|u|s|del|a|div|span)\b/i.test(str);
+    const hasHtml = /<\s*\/?\s*(p|br|strong|b|em|i|u|s|del|a|div|span|table|thead|tbody|tfoot|tr|th|td)\b/i.test(str);
     if (hasHtml) {
         return str;
     }

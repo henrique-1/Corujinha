@@ -249,6 +249,33 @@ dialog::backdrop {
     color: var(--color-royal-purple-950);
 }
 
+.rich-text-content table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 0.75rem 0;
+    font-size: 0.875rem;
+    table-layout: auto;
+}
+
+.rich-text-content th,
+.rich-text-content td {
+    border: 1px solid var(--color-magnolia-300);
+    padding: 0.5rem 0.75rem;
+    text-align: left;
+    vertical-align: top;
+    min-width: 60px;
+}
+
+.rich-text-content th {
+    background-color: var(--color-magnolia-100);
+    font-weight: 700;
+    color: var(--color-cloud-burst-950);
+}
+
+.rich-text-content .selectedCell {
+    background-color: var(--color-royal-purple-50);
+}
+
 /* Native <dialog> modal scroll containment & backdrop */
 dialog:modal {
     overscroll-behavior: contain;

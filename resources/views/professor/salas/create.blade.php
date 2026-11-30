@@ -25,7 +25,30 @@
                            class="w-full px-4 py-3 text-sm border border-royal-purple-200 rounded-xl focus:border-royal-purple-800 focus:ring-2 focus:ring-royal-purple-200 focus:outline-none transition">
                 </div>
 
-                <div>
+                {{-- Tipo de Atividade da Sala --}}
+                <div class="pt-1">
+                    <span class="block text-xs font-bold text-cloud-burst-950 uppercase tracking-wider mb-2">
+                        Tipo de Atividade da Sala <span class="text-shocking-pink-600">*</span>
+                    </span>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <label class="flex items-start gap-3 p-3.5 rounded-xl border-2 cursor-pointer transition {{ old('activity_type', 'assessment') === 'assessment' ? 'border-royal-purple-800 bg-royal-purple-50/70' : 'border-magnolia-200 bg-white' }}" data-activity-card="assessment">
+                            <input type="radio" name="activity_type" value="assessment" {{ old('activity_type', 'assessment') === 'assessment' ? 'checked' : '' }} class="mt-0.5 text-royal-purple-800">
+                            <div>
+                                <span class="block text-sm font-bold font-heading text-cloud-burst-950">Avaliação / Simulado</span>
+                                <span class="block text-xs text-cloud-burst-700">Aplicação individual com questões e Revisão Coletiva.</span>
+                            </div>
+                        </label>
+                        <label class="flex items-start gap-3 p-3.5 rounded-xl border-2 cursor-pointer transition {{ old('activity_type') === 'mission' ? 'border-royal-purple-800 bg-royal-purple-50/70' : 'border-magnolia-200 bg-white' }}" data-activity-card="mission">
+                            <input type="radio" name="activity_type" value="mission" {{ old('activity_type') === 'mission' ? 'checked' : '' }} class="mt-0.5 text-royal-purple-800">
+                            <div>
+                                <span class="block text-sm font-bold font-heading text-cloud-burst-950">Oficina de Missões</span>
+                                <span class="block text-xs text-cloud-burst-700">Grupos criam desafio, pistas e solução para trocar entre si.</span>
+                            </div>
+                        </label>
+                    </div>
+                </div>
+
+                <div id="section-assessment" class="{{ old('activity_type') === 'mission' ? 'hidden' : '' }}">
                     <label for="assessment_id" class="block text-xs font-bold text-cloud-burst-950 uppercase tracking-wider mb-1.5">
                         Avaliação que os estudantes responderão <span class="text-shocking-pink-600">*</span>
                     </label>
@@ -38,7 +61,7 @@
                             </div>
                         </div>
                     @else
-                        <select id="assessment_id" name="assessment_id" required
+                        <select id="assessment_id" name="assessment_id"
                                 class="w-full px-4 py-3 text-sm border border-royal-purple-200 rounded-xl focus:border-royal-purple-800 focus:ring-2 focus:ring-royal-purple-200 focus:outline-none bg-white transition">
                             <option value="" data-questions-count="0">Selecione uma avaliação...</option>
                             @foreach($assessments as $av)
@@ -48,6 +71,46 @@
                             @endforeach
                         </select>
                     @endif
+                </div>
+
+                <div id="section-mission" class="{{ old('activity_type') === 'mission' ? '' : 'hidden' }} space-y-4">
+                    <div>
+                        <label for="mission_proposal_id" class="block text-xs font-bold text-cloud-burst-950 uppercase tracking-wider mb-1.5">
+                            Proposta da Oficina de Missões <span class="text-shocking-pink-600">*</span>
+                        </label>
+                        @if($missionProposals->isEmpty())
+                            <div class="p-4 rounded-xl bg-broom-50 border border-broom-300 text-xs text-broom-950 flex items-start gap-2">
+                                <x-lucide-alert-circle class="w-4 h-4 text-broom-800 shrink-0 mt-0.5" />
+                                <div>
+                                    Você ainda não criou nenhuma proposta na Oficina de Missões.
+                                    <a href="{{ route('professor.missoes.create') }}" class="font-bold underline ml-1 text-royal-purple-800">Criar proposta primeiro →</a>
+                                </div>
+                            </div>
+                        @else
+                            <select id="mission_proposal_id" name="mission_proposal_id"
+                                    class="w-full px-4 py-3 text-sm border border-royal-purple-200 rounded-xl focus:border-royal-purple-800 focus:ring-2 focus:ring-royal-purple-200 focus:outline-none bg-white transition">
+                                <option value="">Selecione uma proposta...</option>
+                                @foreach($missionProposals as $proposal)
+                                    <option value="{{ $proposal->uuid }}" {{ old('mission_proposal_id') == $proposal->uuid ? 'selected' : '' }}>
+                                        {{ $proposal->title }} ({{ $proposal->themes_count }} {{ $proposal->themes_count === 1 ? 'tema' : 'temas' }})
+                                    </option>
+                                @endforeach
+                            </select>
+                        @endif
+                    </div>
+
+                    <div>
+                        <label for="groups_count" class="block text-xs font-bold text-cloud-burst-950 uppercase tracking-wider mb-1.5">
+                            Quantidade de Grupos (cada grupo terá um código exclusivo) <span class="text-shocking-pink-600">*</span>
+                        </label>
+                        <input id="groups_count" name="groups_count" type="number" min="1" max="50"
+                               value="{{ old('groups_count', 4) }}"
+                               class="w-36 px-4 py-2.5 text-sm font-mono font-bold text-center border border-royal-purple-200 rounded-xl focus:border-royal-purple-800 focus:outline-none">
+                        <p class="text-[11px] text-cloud-burst-700 mt-1">
+                            Os códigos dos grupos (<code>GRP-XXXXXX</code>) serão gerados automaticamente ao criar a sala. Você poderá renomear os grupos abaixo ou depois na edição.
+                        </p>
+                        <div id="group-names-preview" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 mt-3"></div>
+                    </div>
                 </div>
 
                 <div>
@@ -97,7 +160,7 @@
                 </div>
 
                 {{-- Modo de Jogo da Sala (Corujinha vs Corujão) --}}
-                <div class="pt-2 border-t border-royal-purple-100 space-y-3">
+                <div id="section-assessment-options" class="pt-2 border-t border-royal-purple-100 space-y-3 {{ old('activity_type') === 'mission' ? 'hidden' : '' }}">
                     <div class="flex items-center justify-between flex-wrap gap-2">
                         <div>
                             <span class="block text-xs font-bold font-heading text-cloud-burst-950 uppercase tracking-wider mb-1">
@@ -276,6 +339,58 @@
                 assessmentSelect?.addEventListener('change', () => syncReviewLimitState(true));
                 syncGameMode();
                 syncReviewLimitState(!hasOldValue);
+
+                const activityRadios = document.querySelectorAll('input[name="activity_type"]');
+                const sectionAssessment = document.getElementById('section-assessment');
+                const sectionMission = document.getElementById('section-mission');
+                const sectionAssessmentOptions = document.getElementById('section-assessment-options');
+                const proposalSelect = document.getElementById('mission_proposal_id');
+                const groupsCountInput = document.getElementById('groups_count');
+                const groupNamesPreview = document.getElementById('group-names-preview');
+                const oldGroupNames = @json(old('group_names', []));
+
+                function renderGroupNameInputs() {
+                    if (!groupsCountInput || !groupNamesPreview) return;
+                    const count = Math.min(50, Math.max(1, parseInt(groupsCountInput.value || '1', 10)));
+                    const existingValues = Array.from(groupNamesPreview.querySelectorAll('input')).map((el) => el.value);
+                    groupNamesPreview.replaceChildren();
+
+                    for (let i = 0; i < count; i++) {
+                        const input = document.createElement('input');
+                        input.type = 'text';
+                        input.name = `group_names[${i}]`;
+                        input.value = existingValues[i] ?? oldGroupNames[i] ?? `Grupo ${i + 1}`;
+                        input.placeholder = `Grupo ${i + 1}`;
+                        input.className = 'w-full px-3 py-2 text-xs border border-royal-purple-200 rounded-lg bg-white focus:border-royal-purple-800 focus:outline-none';
+                        groupNamesPreview.appendChild(input);
+                    }
+                }
+
+                function syncActivityType() {
+                    const selected = document.querySelector('input[name="activity_type"]:checked')?.value || 'assessment';
+                    const isMission = selected === 'mission';
+
+                    document.querySelectorAll('[data-activity-card]').forEach((card) => {
+                        const active = card.dataset.activityCard === selected;
+                        card.classList.toggle('border-royal-purple-800', active);
+                        card.classList.toggle('bg-royal-purple-50/70', active);
+                        card.classList.toggle('border-magnolia-200', !active);
+                        card.classList.toggle('bg-white', !active);
+                    });
+
+                    sectionAssessment?.classList.toggle('hidden', isMission);
+                    sectionAssessmentOptions?.classList.toggle('hidden', isMission);
+                    sectionMission?.classList.toggle('hidden', !isMission);
+
+                    if (assessmentSelect) assessmentSelect.required = !isMission;
+                    if (proposalSelect) proposalSelect.required = isMission;
+                    if (groupsCountInput) groupsCountInput.required = isMission;
+                }
+
+                activityRadios.forEach((r) => r.addEventListener('change', syncActivityType));
+                groupsCountInput?.addEventListener('input', renderGroupNameInputs);
+                renderGroupNameInputs();
+                syncActivityType();
             });
         </script>
     @endpush

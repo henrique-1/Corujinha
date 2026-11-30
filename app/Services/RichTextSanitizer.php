@@ -24,6 +24,15 @@ class RichTextSanitizer
         's',
         'del',
         'a',
+        'table',
+        'thead',
+        'tbody',
+        'tfoot',
+        'tr',
+        'th',
+        'td',
+        'colgroup',
+        'col',
     ];
 
     /**
@@ -253,12 +262,27 @@ class RichTextSanitizer
                     ? self::extractSafeTextAlign($node->getAttribute('style'))
                     : null;
 
+                $colspan = null;
+                $rowspan = null;
+                if (! $essayMode && in_array($tag, ['td', 'th'], true)) {
+                    $rawColspan = (int) $node->getAttribute('colspan');
+                    $rawRowspan = (int) $node->getAttribute('rowspan');
+                    $colspan = $rawColspan > 1 ? min(20, $rawColspan) : null;
+                    $rowspan = $rawRowspan > 1 ? min(20, $rawRowspan) : null;
+                }
+
                 while ($node->attributes->length > 0) {
                     $node->removeAttributeNode($node->attributes->item(0));
                 }
 
                 if ($safeAlign !== null) {
                     $node->setAttribute('style', "text-align: {$safeAlign}");
+                }
+                if ($colspan !== null) {
+                    $node->setAttribute('colspan', (string) $colspan);
+                }
+                if ($rowspan !== null) {
+                    $node->setAttribute('rowspan', (string) $rowspan);
                 }
             }
 

@@ -14,10 +14,16 @@ class Classroom extends Model
 {
     use HasFactory, HasPublicUuid;
 
+    public const ACTIVITY_ASSESSMENT = 'assessment';
+
+    public const ACTIVITY_MISSION = 'mission';
+
     protected $fillable = [
         'uuid',
         'user_id',
         'assessment_id',
+        'activity_type',
+        'mission_proposal_id',
         'name',
         'code',
         'broadcast_key',
@@ -33,6 +39,7 @@ class Classroom extends Model
         'id',
         'user_id',
         'assessment_id',
+        'mission_proposal_id',
         'broadcast_key',
     ];
 
@@ -64,6 +71,26 @@ class Classroom extends Model
     public function assessment(): BelongsTo
     {
         return $this->belongsTo(Assessment::class);
+    }
+
+    public function missionProposal(): BelongsTo
+    {
+        return $this->belongsTo(MissionProposal::class);
+    }
+
+    public function groups(): HasMany
+    {
+        return $this->hasMany(ClassroomGroup::class)->orderBy('id');
+    }
+
+    public function isMissionMode(): bool
+    {
+        return ($this->activity_type ?? self::ACTIVITY_ASSESSMENT) === self::ACTIVITY_MISSION;
+    }
+
+    public function isAssessmentMode(): bool
+    {
+        return ! $this->isMissionMode();
     }
 
     public function studentAttempts(): HasMany

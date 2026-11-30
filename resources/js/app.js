@@ -13,9 +13,46 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
+    if (window.__WAITING_AUTHORIZATION__) {
+        import('./echo').then(() => {
+            const cfg = window.__WAITING_AUTHORIZATION__;
+            if (window.Echo && cfg?.broadcastKey) {
+                window.Echo.channel(`classroom.player.${cfg.broadcastKey}`)
+                    .listen('.student.device.authorized', (e) => {
+                        if (e?.attempt_id === cfg.attemptId && e?.is_device_authorized) {
+                            window.__HANDLE_DEVICE_AUTHORIZED__?.(e.redirect_url || cfg.playerUrl);
+                        }
+                    });
+            }
+        });
+    }
+
     if (document.getElementById('support-text-editor')) {
         import('./rich-text-editor').then(({ initRichTextEditor }) => {
             initRichTextEditor();
+        });
+    }
+
+    if (document.getElementById('syntactic-analysis-builder')) {
+        import('./syntactic-analysis-builder').then(({ initSyntacticAnalysisBuilder }) => {
+            initSyntacticAnalysisBuilder();
+        });
+    }
+
+    if (document.getElementById('challenge-editor')) {
+        import('./rich-text-editor').then(({ initEssayEditor }) => {
+            const textarea = document.getElementById('challenge-content-input');
+            if (!textarea) return;
+            window.__CHALLENGE_TIPTAP_EDITOR__ = initEssayEditor({
+                mountId: 'challenge-editor',
+                toolbarId: 'challenge-toolbar',
+                blockTypeId: 'challenge-block-type',
+                initialContent: textarea.value || '',
+                onChange: (html) => {
+                    textarea.value = html;
+                    textarea.dispatchEvent(new Event('input', { bubbles: true }));
+                },
+            });
         });
     }
 
@@ -31,6 +68,40 @@ document.addEventListener('DOMContentLoaded', () => {
             import('./classroom-monitor'),
         ]).then(([, { initClassroomMonitor }]) => {
             initClassroomMonitor();
+        });
+    }
+
+    if (window.__MISSION_CLASSROOM_MONITOR__) {
+        Promise.all([
+            import('./echo'),
+            import('./mission-classroom-monitor'),
+        ]).then(([, { initMissionClassroomMonitor }]) => {
+            initMissionClassroomMonitor();
+        });
+    }
+
+    if (window.__MISSION_GROUP_WORKSPACE__) {
+        Promise.all([
+            import('./echo'),
+            import('./mission-group-workspace'),
+        ]).then(([, { initMissionGroupWorkspace }]) => {
+            initMissionGroupWorkspace();
+        });
+    }
+
+    if (window.__MISSION_PREVIEW__) {
+        import('./echo').then(() => {
+            window.Echo.channel(`mission.group.${window.__MISSION_PREVIEW__.groupUuid}`)
+                .listen('.mission.card.synced', (e) => {
+                    if (['title_updated', 'card_created', 'card_updated', 'card_deleted', 'published'].includes(e?.action)) {
+                        window.location.reload();
+                    }
+                })
+                .listen('.mission.group.updated', (e) => {
+                    if (e?.action === 'group_reset') {
+                        window.location.reload();
+                    }
+                });
         });
     }
 

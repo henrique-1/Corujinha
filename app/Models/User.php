@@ -153,6 +153,14 @@ class User extends Authenticatable
     }
 
     /**
+     * Propostas da Oficina de Missões criadas pelo professor.
+     */
+    public function missionProposals(): HasMany
+    {
+        return $this->hasMany(MissionProposal::class);
+    }
+
+    /**
      * Áreas de atuação/disciplinas lecionadas pelo professor.
      */
     public function teachingAreas(): BelongsToMany
