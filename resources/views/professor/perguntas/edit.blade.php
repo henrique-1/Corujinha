@@ -239,7 +239,7 @@
                         <input type="radio" name="portuguese_subtype" value="descriptors" {{ $currentPortugueseSubtype === 'descriptors' ? 'checked' : '' }}
                                class="mt-0.5 text-royal-purple-800 focus:ring-royal-purple-600" onchange="applyAreaMode()">
                         <div>
-                            <span class="text-xs font-bold font-heading text-cloud-burst-950 block">Descritores (Atual)</span>
+                            <span class="text-xs font-bold font-heading text-cloud-burst-950 block">Descritores</span>
                             <span class="text-[11px] text-cloud-burst-600">Marca-texto de comando/pistas, alternativas A–E e justificativa.</span>
                         </div>
                     </label>

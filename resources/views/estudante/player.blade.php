@@ -80,7 +80,7 @@
             </div>
 
             {{-- Requirement Callout --}}
-            <div id="requirement-callout" class="bg-royal-purple-50 text-royal-purple-950 rounded-2xl p-4 leading-relaxed text-xs md:text-sm border border-royal-purple-200 flex items-center justify-between flex-wrap gap-2">
+            <div id="requirement-callout" class="{{ !($questionsData[0]['is_descriptors'] ?? false) ? 'hidden ' : '' }}bg-royal-purple-50 text-royal-purple-950 rounded-2xl p-4 leading-relaxed text-xs md:text-sm border border-royal-purple-200 flex items-center justify-between flex-wrap gap-2">
                 <div class="flex items-center gap-2 flex-wrap">
                     <x-lucide-highlighter class="w-4 h-4 text-royal-purple-800 shrink-0" />
                     <span><b>Instruções desta questão:</b> Use as cores para marcar: <b>comando (amarelo)</b> e <b>pistas (azul)</b> no texto.</span>
@@ -89,10 +89,11 @@
             </div>
 
             {{-- Interactive Board --}}
+            @php($firstHasSupport = (bool) ($questionsData[0]['has_support_content'] ?? false))
             <div id="board" class="relative rounded-3xl p-6 md:p-8 bg-white shadow-xs border border-magnolia-200 min-h-[480px]">
-                <div class="grid grid-cols-1 lg:grid-cols-[1.05fr_1fr] gap-8">
+                <div id="board-grid" class="grid grid-cols-1 {{ $firstHasSupport ? 'lg:grid-cols-[1.05fr_1fr] ' : '' }}gap-8">
                     {{-- Supporting Text / Image --}}
-                    <article class="flex flex-col">
+                    <article id="support-article" class="{{ $firstHasSupport ? '' : 'hidden ' }}flex flex-col">
                         <p class="text-xs font-bold font-heading tracking-wider text-royal-purple-800 mb-3 uppercase">
                             TEXTO DE APOIO
                         </p>
@@ -279,7 +280,7 @@
             </section>
 
             {{-- Color Palette Card --}}
-            <section id="highlighter-card" class="bg-white rounded-2xl p-5 border border-magnolia-200 shadow-xs">
+            <section id="highlighter-card" class="{{ !($questionsData[0]['is_descriptors'] ?? false) ? 'hidden ' : '' }}bg-white rounded-2xl p-5 border border-magnolia-200 shadow-xs">
                 <div class="flex items-center justify-between mb-3">
                     <h3 class="text-xs font-bold font-heading text-cloud-burst-800 uppercase tracking-wider m-0">
                         FAIXAS COLORIDAS · MARCA-TEXTO

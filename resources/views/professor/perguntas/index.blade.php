@@ -391,21 +391,25 @@
                                     </span>
                                 </td>
                                 <td class="py-4 px-6 align-top">
-                                    <div class="flex items-center gap-1.5 flex-wrap">
-                                        @if($q->require_command_highlight)
-                                            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold font-heading bg-broom-100 text-broom-950 border border-broom-300" title="Exige marcação de comando">
-                                                Comando
-                                            </span>
-                                        @endif
-                                        @if($q->require_clue_highlight)
-                                            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold font-heading bg-sky-blue-100 text-sky-blue-950 border border-sky-blue-300" title="Exige marcação de pistas">
-                                                Pistas
-                                            </span>
-                                        @endif
-                                        @if(! $q->require_command_highlight && ! $q->require_clue_highlight)
-                                            <span class="text-xs text-gray-400">Opcional</span>
-                                        @endif
-                                    </div>
+                                    @if($q->isDescriptorsQuestion())
+                                        <div class="flex items-center gap-1.5 flex-wrap">
+                                            @if($q->require_command_highlight)
+                                                <span class="px-2 py-0.5 rounded-full text-[10px] font-bold font-heading bg-broom-100 text-broom-950 border border-broom-300" title="Exige marcação de comando">
+                                                    Comando
+                                                </span>
+                                            @endif
+                                            @if($q->require_clue_highlight)
+                                                <span class="px-2 py-0.5 rounded-full text-[10px] font-bold font-heading bg-sky-blue-100 text-sky-blue-950 border border-sky-blue-300" title="Exige marcação de pistas">
+                                                    Pistas
+                                                </span>
+                                            @endif
+                                            @if(! $q->require_command_highlight && ! $q->require_clue_highlight)
+                                                <span class="text-xs text-gray-400">Opcional</span>
+                                            @endif
+                                        </div>
+                                    @else
+                                        <span class="text-xs text-gray-400" title="Marca-texto não se aplica a este tipo de questão">—</span>
+                                    @endif
                                 </td>
                                 <td class="py-4 px-6 text-center align-top">
                                     <span class="inline-flex items-center justify-center w-7 h-7 rounded-full bg-emerald-100 text-emerald-800 font-extrabold font-heading text-xs">

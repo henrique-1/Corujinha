@@ -222,7 +222,7 @@
                 </div>
 
                 {{-- Toggle de Revisão e Correção Coletiva + Limite de Alterações --}}
-                <div id="bloco-revisao-coletiva" class="pt-2 border-t border-royal-purple-100 space-y-3">
+                <div id="bloco-revisao-coletiva" class="pt-2 border-t border-royal-purple-100 space-y-3 {{ old('activity_type') === 'mission' || old('game_mode') === 'corujao' ? 'hidden' : '' }}">
                     <label class="flex items-start gap-3 p-4 rounded-xl border border-royal-purple-200 bg-royal-purple-50/40 hover:bg-royal-purple-50 cursor-pointer transition">
                         <input id="collective_review_enabled" type="checkbox" name="collective_review_enabled" value="1" {{ old('collective_review_enabled', '1') ? 'checked' : '' }}
                                class="mt-1 rounded text-royal-purple-800 focus:ring-royal-purple-800 w-4 h-4">
@@ -278,6 +278,7 @@
                 const hasOldValue = @json(old('max_review_changes') !== null);
 
                 function syncGameMode() {
+                    const isMission = (document.querySelector('input[name="activity_type"]:checked')?.value || 'assessment') === 'mission';
                     const selectedMode = document.querySelector('input[name="game_mode"]:checked')?.value || 'corujinha';
                     document.querySelectorAll('.game-mode-card').forEach((card) => {
                         const radio = card.querySelector('input[name="game_mode"]');
@@ -292,6 +293,18 @@
                             if (indicator) indicator.classList.add('hidden');
                         }
                     });
+
+                    if (isMission) {
+                        if (blocoRevisao) blocoRevisao.classList.add('hidden');
+                        if (reviewToggle) reviewToggle.disabled = true;
+                        if (limitInput) {
+                            limitInput.disabled = true;
+                            limitInput.required = false;
+                        }
+                        return;
+                    }
+
+                    if (reviewToggle) reviewToggle.disabled = false;
 
                     if (selectedMode === 'corujao') {
                         if (blocoRevisao) blocoRevisao.classList.add('hidden');
@@ -385,6 +398,8 @@
                     if (assessmentSelect) assessmentSelect.required = !isMission;
                     if (proposalSelect) proposalSelect.required = isMission;
                     if (groupsCountInput) groupsCountInput.required = isMission;
+
+                    syncGameMode();
                 }
 
                 activityRadios.forEach((r) => r.addEventListener('change', syncActivityType));

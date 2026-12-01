@@ -443,6 +443,11 @@ export function initClassroomPlayer() {
     }
 
     function handleTextSelection() {
+        if (!DATA[idx]?.is_descriptors) {
+            hideFloatingToolbar();
+            return;
+        }
+
         const sel = window.getSelection();
         if (!sel || sel.isCollapsed || sel.rangeCount === 0) {
             hideFloatingToolbar();
@@ -516,6 +521,21 @@ export function initClassroomPlayer() {
             metaEl.textContent = q.focus ? `Foco pedagógico: ${q.focus}` : `Questão ${idx + 1}`;
         }
 
+        // Marca-texto e instruções (exibidos apenas para questões do tipo Descritores)
+        const isDescriptors = Boolean(q.is_descriptors);
+        const highlighterCard = $('highlighter-card');
+        if (highlighterCard) {
+            highlighterCard.classList.toggle('hidden', !isDescriptors);
+        }
+        const requirementCallout = $('requirement-callout');
+        if (requirementCallout) {
+            requirementCallout.classList.toggle('hidden', !isDescriptors);
+        }
+        if (!isDescriptors) {
+            hideFloatingToolbar();
+            hideHighlightPopover();
+        }
+
         // Badges de Requisitos
         const reqBadges = $('req-badges');
         if (reqBadges) {
@@ -526,6 +546,17 @@ export function initClassroomPlayer() {
             if (q.require_clue_highlight) {
                 reqBadges.innerHTML += '<span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-cyan-100 text-cyan-900 border border-cyan-300">Pistas Obrigatórias</span>';
             }
+        }
+
+        // Texto de apoio (ocultado quando a questão não possui conteúdo de apoio)
+        const hasSupport = Boolean(q.has_support_content);
+        const supportArticle = $('support-article');
+        const boardGrid = $('board-grid');
+        if (supportArticle) {
+            supportArticle.classList.toggle('hidden', !hasSupport);
+        }
+        if (boardGrid) {
+            boardGrid.classList.toggle('lg:grid-cols-[1.05fr_1fr]', hasSupport);
         }
 
         // Textos e Imagem

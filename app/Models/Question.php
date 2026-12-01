@@ -336,6 +336,29 @@ class Question extends Model
         return str_contains($area, 'matemát') || str_contains($area, 'matemat');
     }
 
+    public function isDescriptorsQuestion(): bool
+    {
+        if (! $this->isMultipleChoice()) {
+            return false;
+        }
+
+        return (bool) $this->require_command_highlight
+            || (bool) $this->require_clue_highlight
+            || ! empty($this->expected_commands)
+            || ! empty($this->expected_clues);
+    }
+
+    public function hasSupportContent(): bool
+    {
+        if (trim((string) ($this->support_title ?? '')) !== '' || ! empty($this->image_url)) {
+            return true;
+        }
+
+        $supportHtml = RichTextSanitizer::toHtml($this->support_text);
+
+        return trim(strip_tags($supportHtml)) !== '' || str_contains($supportHtml, '<img');
+    }
+
     /**
      * Serializa a questão no formato esperado pelo player interativo do estudante.
      *
@@ -350,6 +373,8 @@ class Question extends Model
             'focus' => $this->focus ?? '',
             'area' => $this->area ?? '',
             'answer_type' => $this->answer_type ?? 'multiple_choice',
+            'is_descriptors' => $this->isDescriptorsQuestion(),
+            'has_support_content' => $this->hasSupportContent(),
             'support_type' => $this->support_type,
             'support_title' => $this->support_title ?? '',
             'support_text' => RichTextSanitizer::toHtml($this->support_text),
