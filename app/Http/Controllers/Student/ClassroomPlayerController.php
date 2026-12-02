@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Student;
 
 use App\Events\MissionCardSynced;
 use App\Events\MissionGroupUpdated;
+use App\Events\MissionSubmissionSynced;
 use App\Events\StudentAttemptUpdated;
 use App\Events\StudentJoinedClassroom;
 use App\Http\Controllers\Controller;
@@ -142,6 +143,7 @@ class ClassroomPlayerController extends Controller
                     'joined_at' => now(),
                 ]);
                 BroadcastService::dispatch(new MissionGroupUpdated($playGroup, 'player_joined'));
+                BroadcastService::dispatch(new MissionSubmissionSynced($submission, 'player_joined', null, $studentName));
             }
 
             $request->session()->regenerate();

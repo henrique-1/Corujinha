@@ -482,7 +482,7 @@ class QuestionController extends Controller
             'pending_shares.*.permission' => ['required', 'in:view,edit'],
         ];
 
-        $isEssay = $isPortuguese && ($answerType === 'essay' || $portugueseSubtype === 'essay');
+        $isEssay = (! $isMath && $answerType === 'essay') || ($isPortuguese && $portugueseSubtype === 'essay');
         $isSyntacticAnalysis = $isPortuguese && ($answerType === 'syntactic_analysis' || $portugueseSubtype === 'syntactic_analysis');
 
         if ($isMath && $answerType === 'direct_input') {
@@ -586,6 +586,16 @@ class QuestionController extends Controller
                 'require_clue_highlight' => $request->boolean('require_clue_highlight', true),
                 'require_justification' => true,
                 'is_portuguese_descriptors' => true,
+            ];
+        }
+
+        if (! $isMath && ($validated['answer_type'] ?? '') === 'essay') {
+            return [
+                'answer_type' => 'essay',
+                'require_command_highlight' => false,
+                'require_clue_highlight' => false,
+                'require_justification' => false,
+                'is_portuguese_descriptors' => false,
             ];
         }
 

@@ -54,6 +54,10 @@ class ClassroomReportController extends Controller
         }
 
         if ($type === 'images') {
+            if ($sala->isMissionMode()) {
+                abort(404, 'Cards individuais não estão disponíveis para Oficina das Missões.');
+            }
+
             $binary = $this->zipBuilder->buildImagesOnlyZip($data);
 
             return response($binary, 200, [
@@ -85,7 +89,7 @@ class ClassroomReportController extends Controller
 
         $pdfBinary = $this->pdfGenerator->generateClassroomPdf($data);
         $xlsxBinary = $this->excelGenerator->generateClassroomXlsx($data);
-        $imagesZipBinary = $this->zipBuilder->buildImagesOnlyZip($data);
+        $imagesZipBinary = $sala->isMissionMode() ? null : $this->zipBuilder->buildImagesOnlyZip($data);
 
         Mail::to($targetEmail)->send(new ClassroomReportMail(
             $sala,

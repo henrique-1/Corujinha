@@ -35,6 +35,20 @@
             </div>
 
             <div class="flex items-center gap-2.5 flex-wrap">
+                <button type="button" onclick="document.getElementById('modal-exportar-relatorio-missao')?.classList.remove('hidden')"
+                        class="cursor-pointer inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold shadow-xs transition">
+                    <x-lucide-download class="w-4 h-4 text-emerald-200" />
+                    <span>Exportar Relatório</span>
+                </button>
+                <form action="{{ route('professor.salas.relatorio.email', $classroom) }}" method="POST" class="inline">
+                    @csrf
+                    <button type="submit"
+                            class="cursor-pointer inline-flex items-center gap-1.5 px-4 py-2 rounded-xl border border-royal-purple-300 bg-royal-purple-50 hover:bg-royal-purple-100 text-royal-purple-900 text-xs font-bold transition"
+                            title="Enviar relatório completo para {{ Auth::user()->email }}">
+                        <x-lucide-mail class="w-4 h-4 text-royal-purple-800" />
+                        <span>Enviar por E-mail</span>
+                    </button>
+                </form>
                 <a href="{{ route('professor.salas.edit', $classroom) }}"
                    class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl border border-royal-purple-200 bg-white text-xs font-bold text-cloud-burst-900 hover:bg-royal-purple-50 transition">
                     <x-lucide-settings class="w-4 h-4" />
@@ -200,6 +214,91 @@
                     @endif
                 </div>
             @endforeach
+        </div>
+    </div>
+
+    {{-- Modal de Exportação de Relatórios da Sala --}}
+    <div id="modal-exportar-relatorio-missao" class="hidden fixed inset-0 z-50 overflow-y-auto">
+        <div class="fixed inset-0 bg-cloud-burst-950/60 backdrop-blur-xs transition-opacity" onclick="document.getElementById('modal-exportar-relatorio-missao')?.classList.add('hidden')"></div>
+        <div class="flex min-h-full items-center justify-center p-4">
+            <div class="relative w-full max-w-lg bg-white rounded-3xl p-6 md:p-8 shadow-2xl border border-magnolia-200 space-y-6">
+                <div class="flex items-start justify-between gap-4">
+                    <div class="space-y-1">
+                        <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold font-heading bg-emerald-100 text-emerald-800 border border-emerald-200">
+                            <x-lucide-file-text class="w-3.5 h-3.5" />
+                            <span>Exportar Relatório</span>
+                        </span>
+                        <h3 class="text-xl font-extrabold font-heading text-cloud-burst-950">
+                            Relatórios da Sala {{ $classroom->code }}
+                        </h3>
+                        <p class="text-xs text-cloud-burst-700">Baixe os dados consolidados da oficina ou receba tudo diretamente em seu e-mail.</p>
+                    </div>
+                    <button type="button" onclick="document.getElementById('modal-exportar-relatorio-missao')?.classList.add('hidden')"
+                            class="cursor-pointer p-1.5 text-cloud-burst-400 hover:text-cloud-burst-900 rounded-lg hover:bg-gray-100 transition">
+                        <x-lucide-x class="w-5 h-5" />
+                    </button>
+                </div>
+
+                {{-- Seção de Downloads Imediatos --}}
+                <div class="space-y-2.5">
+                    <span class="block text-xs font-bold font-heading uppercase text-cloud-burst-800 tracking-wider">
+                        Opções de Download Imediato:
+                    </span>
+
+                    <a href="{{ route('professor.salas.relatorio.download', ['sala' => $classroom, 'type' => 'zip']) }}"
+                       class="flex items-center justify-between p-3.5 rounded-2xl border-2 border-emerald-600 bg-emerald-50/60 hover:bg-emerald-100/60 transition group shadow-2xs">
+                        <div class="flex items-center gap-3">
+                            <span class="w-9 h-9 rounded-xl bg-emerald-600 text-white flex items-center justify-center shadow-xs">
+                                <x-lucide-archive class="w-5 h-5" />
+                            </span>
+                            <div>
+                                <span class="text-xs font-bold font-heading text-emerald-950 block">Pacote Completo (.ZIP)</span>
+                                <span class="text-[11px] text-emerald-800">Contém o PDF executivo e a planilha XLSX</span>
+                            </div>
+                        </div>
+                        <x-lucide-download class="w-4 h-4 text-emerald-700 group-hover:translate-y-0.5 transition" />
+                    </a>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        <a href="{{ route('professor.salas.relatorio.download', ['sala' => $classroom, 'type' => 'pdf']) }}"
+                           class="flex flex-col items-center justify-center p-3 rounded-xl border border-magnolia-300 hover:border-royal-purple-600 hover:bg-royal-purple-50/50 transition text-center group">
+                            <x-lucide-file-text class="w-5 h-5 text-shocking-pink-600 mb-1" />
+                            <span class="text-xs font-bold font-heading text-cloud-burst-950">Relatório PDF</span>
+                            <span class="text-[10px] text-cloud-burst-600">Visual executivo</span>
+                        </a>
+
+                        <a href="{{ route('professor.salas.relatorio.download', ['sala' => $classroom, 'type' => 'xlsx']) }}"
+                           class="flex flex-col items-center justify-center p-3 rounded-xl border border-magnolia-300 hover:border-emerald-600 hover:bg-emerald-50/50 transition text-center group">
+                            <x-lucide-file-spreadsheet class="w-5 h-5 text-emerald-600 mb-1" />
+                            <span class="text-xs font-bold font-heading text-cloud-burst-950">Planilha XLSX</span>
+                            <span class="text-[10px] text-cloud-burst-600">Grupos, cartões e respostas</span>
+                        </a>
+                    </div>
+                </div>
+
+                {{-- Seção de Envio por E-mail --}}
+                <div class="pt-4 border-t border-magnolia-200">
+                    <form action="{{ route('professor.salas.relatorio.email', $classroom) }}" method="POST" class="space-y-2.5">
+                        @csrf
+                        <div class="flex items-center justify-between gap-2">
+                            <span class="text-xs font-bold font-heading text-cloud-burst-950 uppercase tracking-wider flex items-center gap-1.5">
+                                <x-lucide-mail class="w-3.5 h-3.5 text-royal-purple-800" />
+                                <span>Receber Relatório por E-mail</span>
+                            </span>
+                            <span class="text-[11px] text-cloud-burst-600 font-medium">
+                                Para: <strong class="text-cloud-burst-950">{{ Auth::user()->email }}</strong>
+                            </span>
+                        </div>
+                        <p class="text-[11px] text-cloud-burst-700 leading-relaxed">
+                            Os arquivos <code>.pdf</code> e <code>.xlsx</code> serão anexados diretamente ao seu e-mail.
+                        </p>
+                        <button type="submit" class="cursor-pointer w-full py-2.5 px-4 bg-royal-purple-800 hover:bg-royal-purple-900 text-white rounded-xl text-xs font-bold font-heading shadow-xs transition flex items-center justify-center gap-2">
+                            <x-lucide-send class="w-3.5 h-3.5" />
+                            <span>Enviar por E-mail ({{ Auth::user()->email }})</span>
+                        </button>
+                    </form>
+                </div>
+            </div>
         </div>
     </div>
 

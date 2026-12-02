@@ -3,9 +3,15 @@
 namespace App\Services\Reports;
 
 use App\Models\Classroom;
+use App\Models\Question;
+use App\Models\StudentAnswer;
 
 class ClassroomReportDataService
 {
+    public function __construct(
+        protected MissionClassroomReportDataService $missionReportDataService
+    ) {}
+
     /**
      * Extrai e calcula todas as métricas pedagógicas da sala de aula.
      *
@@ -13,6 +19,10 @@ class ClassroomReportDataService
      */
     public function getData(Classroom $classroom): array
     {
+        if ($classroom->isMissionMode()) {
+            return $this->missionReportDataService->getData($classroom);
+        }
+
         $classroom->loadMissing([
             'assessment.questions.options',
             'studentAttempts.answers.question.options',
@@ -33,9 +43,11 @@ class ClassroomReportDataService
         $totalAnswersCount = 0;
 
         foreach ($questions as $qIndex => $question) {
+            $typeMeta = $this->resolveQuestionTypeMeta($question);
             $correctCount = 0;
             $wrongCount = 0;
             $unansweredCount = 0;
+            $pendingGradingCount = 0;
             $timeSpentTotal = 0;
             $answersCountForQ = 0;
 
@@ -43,7 +55,9 @@ class ClassroomReportDataService
                 $ans = $attempt->answers->firstWhere('question_id', $question->id);
                 if (! $ans || empty($ans->initial_answer)) {
                     $unansweredCount++;
-                } elseif ($ans->is_correct_initial) {
+                } elseif ($this->isPendingManualGrading($question, $ans)) {
+                    $pendingGradingCount++;
+                } elseif ($this->isAnswerCorrect($ans)) {
                     $correctCount++;
                 } else {
                     $wrongCount++;
@@ -64,22 +78,23 @@ class ClassroomReportDataService
             $questionStats[$question->id] = [
                 'index' => $qIndex + 1,
                 'id' => $question->id,
+                'question_type' => $typeMeta['type'],
+                'question_type_label' => $typeMeta['label'],
                 'prompt' => $question->prompt,
                 'support_title' => $question->support_title,
                 'correct_count' => $correctCount,
                 'wrong_count' => $wrongCount,
                 'unanswered_count' => $unansweredCount,
+                'pending_grading_count' => $pendingGradingCount,
                 'accuracy_rate' => $accuracyRate,
                 'avg_time_seconds' => $avgTimeQ,
             ];
         }
 
-        // Questão com mais acertos e com mais erros
-        $sortedByCorrect = collect($questionStats)->sortByDesc('correct_count')->values();
-        $mostCorrectQuestion = $sortedByCorrect->first();
-
-        $sortedByWrong = collect($questionStats)->sortByDesc('wrong_count')->values();
-        $mostWrongQuestion = $sortedByWrong->first();
+        // Questão com mais acertos e com mais erros (ignorando questões sem correção concluída)
+        $gradedStats = collect($questionStats)->filter(fn (array $s) => ($s['correct_count'] + $s['wrong_count']) > 0);
+        $mostCorrectQuestion = $gradedStats->sortByDesc('correct_count')->first();
+        $mostWrongQuestion = $gradedStats->sortByDesc('wrong_count')->first();
 
         // Média geral da sala e tempo médio
         $totalQuestions = $questions->count();
@@ -95,7 +110,7 @@ class ClassroomReportDataService
 
             foreach ($questions as $question) {
                 $ans = $attempt->answers->firstWhere('question_id', $question->id);
-                $isCorrect = (bool) ($ans?->is_correct_initial ?? false);
+                $isCorrect = $ans ? $this->isAnswerCorrect($ans) : false;
                 if ($isCorrect) {
                     $studentCorrectCount++;
                 }
@@ -104,8 +119,9 @@ class ClassroomReportDataService
                 $studentTimeTotal += $timeSpent;
 
                 $answersPerQuestion[$question->id] = [
-                    'answer' => $ans?->initial_answer ?? 'N/A',
+                    'answer' => $this->formatAnswerForReport($question, $ans),
                     'is_correct' => $isCorrect,
+                    'pending_grading' => $this->isPendingManualGrading($question, $ans),
                     'time_seconds' => $timeSpent,
                 ];
             }
@@ -151,5 +167,96 @@ class ClassroomReportDataService
             'question_stats' => $questionStats,
             'students' => collect($studentRows)->sortByDesc('accuracy_percentage')->values()->all(),
         ];
+    }
+
+    /**
+     * @return array{type: string, label: string}
+     */
+    private function resolveQuestionTypeMeta(Question $question): array
+    {
+        if ($question->isEssay()) {
+            return ['type' => 'essay', 'label' => 'Dissertativa'];
+        }
+        if ($question->isSyntacticAnalysis()) {
+            return ['type' => 'syntactic_analysis', 'label' => 'Análise Sintática'];
+        }
+        if ($question->isDirectInput()) {
+            return ['type' => 'direct_input', 'label' => 'Matemática (Resposta Direta)'];
+        }
+        if ($question->isDescriptorsQuestion()) {
+            return ['type' => 'descriptors', 'label' => 'Descritores'];
+        }
+
+        return ['type' => 'multiple_choice', 'label' => 'Alternativa Simples'];
+    }
+
+    private function isAnswerCorrect(StudentAnswer $ans): bool
+    {
+        if ($ans->is_manually_graded) {
+            return (bool) $ans->is_correct_final;
+        }
+
+        return (bool) $ans->is_correct_initial;
+    }
+
+    private function isPendingManualGrading(Question $question, ?StudentAnswer $ans): bool
+    {
+        return $question->isEssay()
+            && $ans !== null
+            && trim((string) $ans->initial_answer) !== ''
+            && ! $ans->is_manually_graded;
+    }
+
+    private function formatAnswerForReport(Question $question, ?StudentAnswer $ans): string
+    {
+        if (! $ans || $ans->initial_answer === null || trim((string) $ans->initial_answer) === '') {
+            return 'N/A';
+        }
+
+        if ($question->isEssay()) {
+            $plain = trim(html_entity_decode(strip_tags((string) $ans->initial_answer), ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+            $plain = (string) preg_replace('/\s+/', ' ', $plain);
+            if ($ans->is_manually_graded) {
+                $scoreText = $ans->score !== null ? number_format((float) $ans->score, 2, ',', '.') : '0,00';
+
+                return $plain.' [Nota: '.$scoreText.']';
+            }
+
+            return $plain.' [Aguardando correção]';
+        }
+
+        if ($question->isSyntacticAnalysis()) {
+            $decoded = json_decode((string) $ans->initial_answer, true);
+            $parts = [];
+            if (is_array($decoded)) {
+                foreach ($decoded as $sentenceEntry) {
+                    foreach ((array) ($sentenceEntry['annotations'] ?? []) as $ann) {
+                        $cat = trim((string) ($ann['category'] ?? ''));
+                        $txt = trim((string) ($ann['text'] ?? ''));
+                        if ($cat !== '' || $txt !== '') {
+                            $parts[] = trim($cat.': '.$txt, ': ');
+                        }
+                    }
+                }
+            }
+
+            $summary = ! empty($parts) ? implode(' | ', $parts) : 'Análise enviada';
+            if ($ans->score !== null) {
+                $summary .= ' [Nota: '.number_format((float) $ans->score, 2, ',', '.').']';
+            }
+
+            return $summary;
+        }
+
+        if ($question->isDirectInput()) {
+            $text = trim((string) $ans->initial_answer);
+            if ($ans->hasResolutionImage()) {
+                $text .= ' [Com foto da resolução]';
+            }
+
+            return $text;
+        }
+
+        return trim((string) $ans->initial_answer);
     }
 }

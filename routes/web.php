@@ -61,6 +61,9 @@ Route::prefix('jogar/{playCode}')->name('estudante.jogar.')->group(function () {
     Route::get('/', [MissionPlayerController::class, 'play'])->name('play');
     Route::post('/enviar', [MissionPlayerController::class, 'submit'])->name('submit');
     Route::get('/resultado', [MissionPlayerController::class, 'result'])->name('result');
+    Route::patch('/rascunho', [MissionPlayerController::class, 'saveDraft'])->name('rascunho');
+    Route::post('/foco', [MissionPlayerController::class, 'broadcastFocus'])->name('foco');
+    Route::post('/cursor', [MissionPlayerController::class, 'broadcastCursor'])->name('cursor');
 });
 
 Route::prefix('sala')->name('estudante.')->group(function () {

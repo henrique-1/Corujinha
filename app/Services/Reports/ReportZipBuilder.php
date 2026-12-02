@@ -57,13 +57,15 @@ class ReportZipBuilder
         // Adiciona XLSX na raiz do ZIP
         $zip->addFromString("desempenho_{$code}.xlsx", $xlsxContent);
 
-        // Adiciona pasta com cards dos alunos
-        $meta = ['classroom_code' => $code];
-        foreach ($data['students'] as $idx => $student) {
-            $pngContent = $this->cardGenerator->generateCard($student, $meta);
-            $cleanName = preg_replace('/[^a-zA-Z0-9_\-]/', '_', $student['student_name']);
-            $filename = sprintf('cards_estudantes/%02d_%s_%s.png', $idx + 1, $student['access_code'], $cleanName);
-            $zip->addFromString($filename, $pngContent);
+        // Adiciona pasta com cards dos alunos (apenas modo avaliação)
+        if (empty($data['is_mission_mode'])) {
+            $meta = ['classroom_code' => $code];
+            foreach ($data['students'] as $idx => $student) {
+                $pngContent = $this->cardGenerator->generateCard($student, $meta);
+                $cleanName = preg_replace('/[^a-zA-Z0-9_\-]/', '_', $student['student_name']);
+                $filename = sprintf('cards_estudantes/%02d_%s_%s.png', $idx + 1, $student['access_code'], $cleanName);
+                $zip->addFromString($filename, $pngContent);
+            }
         }
 
         $zip->close();

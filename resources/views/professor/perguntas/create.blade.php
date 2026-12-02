@@ -378,6 +378,36 @@
 
             {{-- Bloco 4: Configuração de Resposta / Alternativas --}}
             <div class="space-y-6">
+                {{-- Seletor de Tipo de Resposta para Demais Disciplinas --}}
+                <div id="general-answer-type-selector" class="hidden bg-royal-purple-50/80 rounded-2xl p-5 border border-royal-purple-200 shadow-xs space-y-3">
+                    <div class="flex items-center justify-between">
+                        <span class="text-xs font-bold font-heading text-cloud-burst-950 uppercase tracking-wider block">
+                            Formato de Resposta
+                        </span>
+                        <span class="text-xs px-2.5 py-0.5 rounded-full bg-royal-purple-100 text-royal-purple-800 font-bold font-heading">
+                            Escolha o método de resposta do estudante
+                        </span>
+                    </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <label class="cursor-pointer flex items-start gap-3 p-3.5 bg-white rounded-xl border border-magnolia-300 hover:border-royal-purple-600 transition shadow-2xs">
+                            <input type="radio" name="answer_type" value="multiple_choice" {{ old('answer_type', 'multiple_choice') !== 'essay' ? 'checked' : '' }}
+                                   class="general-answer-type-radio mt-0.5 text-royal-purple-800 focus:ring-royal-purple-600" onchange="applyAreaMode()">
+                            <div>
+                                <span class="text-xs font-bold font-heading text-cloud-burst-950 block">Alternativas (Múltipla Escolha A a E)</span>
+                                <span class="text-[11px] text-cloud-burst-600">O estudante escolhe entre as 5 opções com gabarito automático.</span>
+                            </div>
+                        </label>
+                        <label class="cursor-pointer flex items-start gap-3 p-3.5 bg-white rounded-xl border border-magnolia-300 hover:border-royal-purple-600 transition shadow-2xs">
+                            <input type="radio" name="answer_type" value="essay" {{ old('answer_type') === 'essay' ? 'checked' : '' }}
+                                   class="general-answer-type-radio mt-0.5 text-royal-purple-800 focus:ring-royal-purple-600" onchange="applyAreaMode()">
+                            <div>
+                                <span class="text-xs font-bold font-heading text-cloud-burst-950 block">Dissertativa (Resposta Aberta)</span>
+                                <span class="text-[11px] text-cloud-burst-600">O aluno redige a resposta em editor de texto rico com correção pelo professor.</span>
+                            </div>
+                        </label>
+                    </div>
+                </div>
+
                 {{-- Seletor de Tipo de Resposta exclusivo para Matemática --}}
                 <div id="math-answer-type-selector" class="hidden bg-royal-purple-50/80 rounded-2xl p-5 border border-royal-purple-200 shadow-xs space-y-3">
                     <div class="flex items-center justify-between">
@@ -391,7 +421,7 @@
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         <label class="cursor-pointer flex items-start gap-3 p-3.5 bg-white rounded-xl border border-magnolia-300 hover:border-royal-purple-600 transition shadow-2xs">
                             <input type="radio" name="answer_type" value="multiple_choice" {{ old('answer_type', 'multiple_choice') === 'multiple_choice' ? 'checked' : '' }}
-                                   class="mt-0.5 text-royal-purple-800 focus:ring-royal-purple-600" onchange="applyAreaMode()">
+                                   class="math-answer-type-radio mt-0.5 text-royal-purple-800 focus:ring-royal-purple-600" onchange="applyAreaMode()">
                             <div>
                                 <span class="text-xs font-bold font-heading text-cloud-burst-950 block">Alternativas (Múltipla Escolha A a E)</span>
                                 <span class="text-[11px] text-cloud-burst-600">O estudante escolhe entre as 5 opções com gabarito automático.</span>
@@ -399,7 +429,7 @@
                         </label>
                         <label class="cursor-pointer flex items-start gap-3 p-3.5 bg-white rounded-xl border border-magnolia-300 hover:border-royal-purple-600 transition shadow-2xs">
                             <input type="radio" name="answer_type" value="direct_input" {{ old('answer_type') === 'direct_input' ? 'checked' : '' }}
-                                   class="mt-0.5 text-royal-purple-800 focus:ring-royal-purple-600" onchange="applyAreaMode()">
+                                   class="math-answer-type-radio mt-0.5 text-royal-purple-800 focus:ring-royal-purple-600" onchange="applyAreaMode()">
                             <div>
                                 <span class="text-xs font-bold font-heading text-cloud-burst-950 block">Campo de Resposta Direta / Fórmula</span>
                                 <span class="text-[11px] text-cloud-burst-600">O aluno digita a resposta em fórmula e anexa a foto da resolução manuscrita.</span>
@@ -731,7 +761,10 @@
                 const blocoDissertativa = document.getElementById('bloco-dissertativa');
                 const essayExplanationInput = document.getElementById('essay_expected_answer_explanation');
                 const mathExplanationInput = document.getElementById('expected_answer_explanation');
+                const generalAnswerTypeSelector = document.getElementById('general-answer-type-selector');
+                const generalAnswerTypeRadios = document.querySelectorAll('.general-answer-type-radio');
                 const mathAnswerTypeSelector = document.getElementById('math-answer-type-selector');
+                const mathAnswerTypeRadios = document.querySelectorAll('.math-answer-type-radio');
                 const blocoRespostaDireta = document.getElementById('bloco-resposta-direta');
                 const blocoAlternativas = document.getElementById('bloco-alternativas');
                 const blocoJustificativa = document.getElementById('bloco-justificativa-alternativas');
@@ -750,7 +783,10 @@
 
                 if (mode === 'portuguese') {
                     if (portugueseSubtypeSelector) portugueseSubtypeSelector.classList.remove('hidden');
+                    if (generalAnswerTypeSelector) generalAnswerTypeSelector.classList.add('hidden');
+                    generalAnswerTypeRadios.forEach(r => r.disabled = true);
                     if (mathAnswerTypeSelector) mathAnswerTypeSelector.classList.add('hidden');
+                    mathAnswerTypeRadios.forEach(r => r.disabled = true);
                     if (blocoRespostaDireta) blocoRespostaDireta.classList.add('hidden');
                     mathToolbars.forEach(el => el.classList.add('hidden'));
                     document.querySelectorAll('.math-option-toolbar').forEach(el => el.classList.add('hidden'));
@@ -800,12 +836,15 @@
                     }
                 } else if (mode === 'math') {
                     if (portugueseSubtypeSelector) portugueseSubtypeSelector.classList.add('hidden');
+                    if (generalAnswerTypeSelector) generalAnswerTypeSelector.classList.add('hidden');
+                    generalAnswerTypeRadios.forEach(r => r.disabled = true);
                     if (blocoDissertativa) blocoDissertativa.classList.add('hidden');
                     if (blocoMarcaTexto) blocoMarcaTexto.classList.add('hidden');
                     if (mathAnswerTypeSelector) mathAnswerTypeSelector.classList.remove('hidden');
+                    mathAnswerTypeRadios.forEach(r => r.disabled = false);
                     mathToolbars.forEach(el => el.classList.remove('hidden'));
 
-                    const answerTypeRadio = document.querySelector('input[name="answer_type"]:checked');
+                    const answerTypeRadio = document.querySelector('input[name="answer_type"]:not(:disabled):checked');
                     const answerType = answerTypeRadio ? answerTypeRadio.value : 'multiple_choice';
 
                     if (answerType === 'direct_input') {
@@ -832,20 +871,38 @@
                         window.MathHelper.updateSupportMathPreview();
                     }
                 } else {
-                    // Outras disciplinas: sem marca-texto, com alternativas A-E e opção de justificativa
+                    // Outras disciplinas: Alternativas A-E ou Dissertativa
                     if (portugueseSubtypeSelector) portugueseSubtypeSelector.classList.add('hidden');
-                    if (blocoDissertativa) blocoDissertativa.classList.add('hidden');
                     if (blocoMarcaTexto) blocoMarcaTexto.classList.add('hidden');
                     if (mathAnswerTypeSelector) mathAnswerTypeSelector.classList.add('hidden');
+                    mathAnswerTypeRadios.forEach(r => r.disabled = true);
                     if (blocoRespostaDireta) blocoRespostaDireta.classList.add('hidden');
-                    if (blocoAlternativas) blocoAlternativas.classList.remove('hidden');
-                    if (blocoJustificativa) blocoJustificativa.classList.remove('hidden');
+                    if (generalAnswerTypeSelector) generalAnswerTypeSelector.classList.remove('hidden');
+                    generalAnswerTypeRadios.forEach(r => r.disabled = false);
                     mathToolbars.forEach(el => el.classList.add('hidden'));
                     document.querySelectorAll('.math-option-toolbar').forEach(el => el.classList.add('hidden'));
-
-                    optionInputs.forEach(i => i.setAttribute('required', 'required'));
-                    optionRadios.forEach(r => r.setAttribute('required', 'required'));
                     if (expectedAnswerInput) expectedAnswerInput.removeAttribute('required');
+
+                    const generalTypeRadio = document.querySelector('.general-answer-type-radio:checked');
+                    const generalType = generalTypeRadio ? generalTypeRadio.value : 'multiple_choice';
+
+                    if (generalType === 'essay') {
+                        if (blocoDissertativa) blocoDissertativa.classList.remove('hidden');
+                        if (blocoAlternativas) blocoAlternativas.classList.add('hidden');
+                        if (blocoJustificativa) blocoJustificativa.classList.add('hidden');
+                        if (essayExplanationInput) essayExplanationInput.disabled = false;
+                        if (mathExplanationInput) mathExplanationInput.disabled = true;
+
+                        optionInputs.forEach(i => i.removeAttribute('required'));
+                        optionRadios.forEach(r => r.removeAttribute('required'));
+                    } else {
+                        if (blocoDissertativa) blocoDissertativa.classList.add('hidden');
+                        if (blocoAlternativas) blocoAlternativas.classList.remove('hidden');
+                        if (blocoJustificativa) blocoJustificativa.classList.remove('hidden');
+
+                        optionInputs.forEach(i => i.setAttribute('required', 'required'));
+                        optionRadios.forEach(r => r.setAttribute('required', 'required'));
+                    }
                 }
             };
 

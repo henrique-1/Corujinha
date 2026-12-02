@@ -47,6 +47,7 @@ class AssessmentReportDataService
                 'correct_count' => 0,
                 'wrong_count' => 0,
                 'unanswered_count' => 0,
+                'pending_grading_count' => 0,
                 'time_total' => 0,
                 'answers_count' => 0,
             ];
@@ -81,6 +82,8 @@ class AssessmentReportDataService
                     $aggregatedQuestionStats[$qId]['correct_count'] += $qStat['correct_count'];
                     $aggregatedQuestionStats[$qId]['wrong_count'] += $qStat['wrong_count'];
                     $aggregatedQuestionStats[$qId]['unanswered_count'] += $qStat['unanswered_count'];
+                    $aggregatedQuestionStats[$qId]['pending_grading_count'] += $qStat['pending_grading_count'] ?? 0;
+                    $aggregatedQuestionStats[$qId]['question_type_label'] = $qStat['question_type_label'] ?? null;
                 }
             }
         }
@@ -92,11 +95,9 @@ class AssessmentReportDataService
         }
         unset($qAgg);
 
-        $sortedByCorrect = collect($aggregatedQuestionStats)->sortByDesc('correct_count')->values();
-        $mostCorrectQuestion = $sortedByCorrect->first();
-
-        $sortedByWrong = collect($aggregatedQuestionStats)->sortByDesc('wrong_count')->values();
-        $mostWrongQuestion = $sortedByWrong->first();
+        $gradedStats = collect($aggregatedQuestionStats)->filter(fn (array $s) => ($s['correct_count'] + $s['wrong_count']) > 0);
+        $mostCorrectQuestion = $gradedStats->sortByDesc('correct_count')->first();
+        $mostWrongQuestion = $gradedStats->sortByDesc('wrong_count')->first();
 
         $overallAccuracy = $totalClassrooms > 0 ? round($totalClassroomAccuracySum / $totalClassrooms, 1) : 0.0;
 

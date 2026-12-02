@@ -3,7 +3,8 @@
 @endphp
 <x-layouts.app :title="($isPreview ? 'Pré-visualização · ' : '') . ($group->challenge_title ?? 'Missão') . ' · Corujinha'">
     <div class="min-h-screen bg-magnolia-100 py-8 px-4 sm:px-6 lg:px-8">
-        <div class="max-w-3xl mx-auto space-y-6">
+        <div id="player-collab-area" class="max-w-3xl mx-auto space-y-6 relative">
+            <div id="collab-cursors-layer" class="pointer-events-none fixed inset-0 z-40 overflow-hidden"></div>
             @if($isPreview)
                 <div class="rounded-2xl bg-amber-50 border-2 border-amber-300 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs">
                     <div class="flex items-start gap-2.5 text-xs sm:text-sm text-amber-950">
@@ -37,9 +38,15 @@
                                 Visualizando como <strong class="text-white">{{ $playerName }}</strong> (Pré-visualização do grupo criador)
                             @else
                                 Você entrou como <strong class="text-white">{{ $playerName }}</strong>
-                                · Equipe de resolução: {{ $submission?->members->pluck('student_name')->join(', ') }}
+                                · Equipe de resolução: <span id="submission-members-list">{{ $submission?->members->pluck('student_name')->join(', ') }}</span>
                             @endif
                         </p>
+                        @if(! $isPreview && ! $submission?->isSubmitted())
+                            <div class="inline-flex items-center gap-1.5 mt-2 px-2.5 py-1 rounded-full bg-royal-purple-900/80 border border-royal-purple-700 text-[11px] font-semibold text-royal-purple-100">
+                                <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+                                <span id="collab-sync-status">Sincronizado em tempo real</span>
+                            </div>
+                        @endif
                     </div>
                     <div class="bg-royal-purple-900/80 border border-royal-purple-700 rounded-2xl px-4 py-2.5 text-center shrink-0">
                         <span class="block text-[10px] font-bold uppercase tracking-wider text-royal-purple-200">
@@ -80,7 +87,12 @@
             </section>
 
             @if($isPreview || ! $submission?->isSubmitted())
-                <form action="{{ $isPreview ? '#' : route('estudante.jogar.submit', $group->play_code) }}" method="POST"
+                @php
+                    $savedClueResponses = $submission?->clue_responses ?? [];
+                    $savedUsedClues = $submission?->used_clues ?? [];
+                    $savedAnswerText = old('answer_text', $submission?->answer_text ?? '');
+                @endphp
+                <form id="mission-player-form" action="{{ $isPreview ? '#' : route('estudante.jogar.submit', $group->play_code) }}" method="POST"
                       @if($isPreview) onsubmit="event.preventDefault();" @endif
                       class="space-y-6">
                     @csrf
@@ -95,8 +107,12 @@
                                 @php
                                     $extra = $clue->extra_data ?? [];
                                     $mode = $clue->card_mode ?? 'text';
+                                    $savedClueVal = (array) ($savedClueResponses[$clue->uuid] ?? []);
                                 @endphp
-                                <div class="p-4 rounded-2xl bg-magnolia-50 border border-royal-purple-200/70 space-y-3">
+                                <div class="p-4 rounded-2xl bg-magnolia-50 border border-royal-purple-200/70 space-y-3"
+                                     data-clue-uuid="{{ $clue->uuid }}"
+                                     data-focus-target="clue:{{ $clue->uuid }}">
+                                    <span class="sr-only" data-clue-label>{{ $clue->title ?: 'Pista #' . ($idx + 1) }}</span>
                                     @include('estudante.missoes._card-display', ['card' => $clue])
 
                                     @if($mode === 'choice' && ! empty($extra['options']))
@@ -107,6 +123,7 @@
                                                     <input type="{{ $isMultiple ? 'checkbox' : 'radio' }}"
                                                            name="clue_responses[{{ $clue->uuid }}][]"
                                                            value="{{ $optText }}"
+                                                           @checked(in_array($optText, $savedClueVal, true))
                                                            class="mt-0.5 text-royal-purple-800">
                                                     <span class="text-sm text-cloud-burst-950">{{ $optText }}</span>
                                                 </label>
@@ -114,9 +131,13 @@
                                         </div>
                                     @elseif($mode === 'ordering' && ! empty($extra['items']))
                                         @php
-                                            $shuffledItems = $extra['items'];
-                                            if (count($shuffledItems) > 1) {
-                                                shuffle($shuffledItems);
+                                            if (! empty($savedClueVal) && count($savedClueVal) === count($extra['items'])) {
+                                                $shuffledItems = $savedClueVal;
+                                            } else {
+                                                $shuffledItems = $extra['items'];
+                                                if (count($shuffledItems) > 1) {
+                                                    shuffle($shuffledItems);
+                                                }
                                             }
                                         @endphp
                                         <div class="space-y-2 pt-1" data-ordering-widget>
@@ -163,7 +184,7 @@
                                 <div class="flex flex-wrap gap-2">
                                     @foreach($clueCards as $idx => $clue)
                                         <label class="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl border border-royal-purple-200 bg-magnolia-50 text-xs font-semibold cursor-pointer">
-                                            <input type="checkbox" name="used_clues[]" value="{{ $clue->uuid }}" class="text-royal-purple-800">
+                                            <input type="checkbox" name="used_clues[]" value="{{ $clue->uuid }}" @checked(in_array($clue->uuid, $savedUsedClues, true)) class="text-royal-purple-800">
                                             <span>{{ $clue->title ?: 'Pista #' . ($idx + 1) }}</span>
                                         </label>
                                     @endforeach
@@ -171,13 +192,13 @@
                             </div>
                         @endif
 
-                        <div>
+                        <div data-focus-target="answer" class="rounded-2xl p-1 -m-1 transition">
                             <label for="answer_text" class="block text-xs font-bold uppercase tracking-wider text-cloud-burst-950 mb-1.5">
                                 Conclusão e Justificativa <span class="text-shocking-pink-600">*</span>
                             </label>
                             <textarea id="answer_text" name="answer_text" rows="5" required
                                       placeholder="Escrevam aqui a resposta do grupo e expliquem como chegaram a ela usando as pistas..."
-                                      class="w-full px-4 py-3 text-sm border border-royal-purple-200 rounded-xl focus:border-royal-purple-800 focus:outline-none">{{ old('answer_text') }}</textarea>
+                                      class="w-full px-4 py-3 text-sm border border-royal-purple-200 rounded-xl focus:border-royal-purple-800 focus:outline-none">{{ $savedAnswerText }}</textarea>
                         </div>
 
                         <div class="flex justify-end">
@@ -267,6 +288,18 @@
         @if($isPreview)
             window.__MISSION_PREVIEW__ = {
                 groupUuid: @json($group->uuid),
+            };
+        @elseif(! $submission?->isSubmitted())
+            window.__MISSION_PLAYER_COLLAB__ = {
+                submissionUuid: @json($submission->uuid),
+                playCode: @json($group->play_code),
+                csrfToken: @json(csrf_token()),
+                resultUrl: @json(route('estudante.jogar.result', $group->play_code)),
+                endpoints: {
+                    draft: @json(route('estudante.jogar.rascunho', $group->play_code)),
+                    focus: @json(route('estudante.jogar.foco', $group->play_code)),
+                    cursor: @json(route('estudante.jogar.cursor', $group->play_code)),
+                },
             };
         @endif
 

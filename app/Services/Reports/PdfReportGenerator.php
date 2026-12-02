@@ -13,7 +13,11 @@ class PdfReportGenerator
      */
     public function generateClassroomPdf(array $data): string
     {
-        $pdf = Pdf::loadView('reports.classroom-pdf', $data)
+        $view = ! empty($data['is_mission_mode'])
+            ? 'reports.mission-classroom-pdf'
+            : 'reports.classroom-pdf';
+
+        $pdf = Pdf::loadView($view, $data)
             ->setPaper('a4', 'portrait')
             ->setOption('isRemoteEnabled', false)
             ->setOption('isHtml5ParserEnabled', true);

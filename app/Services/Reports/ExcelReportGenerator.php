@@ -17,6 +17,10 @@ class ExcelReportGenerator
      */
     public function generateClassroomXlsx(array $data): string
     {
+        if (! empty($data['is_mission_mode'])) {
+            return $this->generateMissionClassroomXlsx($data);
+        }
+
         $spreadsheet = new Spreadsheet;
         $spreadsheet->getProperties()
             ->setCreator('Corujinha - Sistema Pedagógico')
@@ -113,9 +117,12 @@ class ExcelReportGenerator
         ];
 
         $questions = $data['questions'];
+        $questionStats = $data['question_stats'] ?? [];
         foreach ($questions as $idx => $q) {
-            $headers[] = 'Q'.($idx + 1).' - Resposta';
-            $headers[] = 'Q'.($idx + 1).' - Tempo (s)';
+            $typeLabel = $questionStats[$q->id]['question_type_label'] ?? null;
+            $qPrefix = $typeLabel ? 'Q'.($idx + 1).' ('.$typeLabel.')' : 'Q'.($idx + 1);
+            $headers[] = $qPrefix.' - Resposta';
+            $headers[] = $qPrefix.' - Tempo (s)';
         }
 
         $sheet->fromArray([$headers], null, 'A1');
@@ -233,5 +240,161 @@ class ExcelReportGenerator
             $colLetter = Coordinate::stringFromColumnIndex($cIdx);
             $sheet->getColumnDimension($colLetter)->setAutoSize(true);
         }
+    }
+
+    /**
+     * Gera o arquivo XLSX do relatório da Oficina das Missões (3 abas).
+     *
+     * @param  array<string, mixed>  $data
+     */
+    protected function generateMissionClassroomXlsx(array $data): string
+    {
+        $spreadsheet = new Spreadsheet;
+        $spreadsheet->getProperties()
+            ->setCreator('Corujinha - Sistema Pedagógico')
+            ->setTitle('Relatório Oficina das Missões - '.$data['classroom']->name);
+
+        $headerStyle = [
+            'font' => ['bold' => true, 'color' => ['argb' => 'FFFFFFFF']],
+            'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['argb' => 'FF250048']],
+            'alignment' => ['horizontal' => Alignment::HORIZONTAL_CENTER, 'vertical' => Alignment::VERTICAL_CENTER],
+        ];
+
+        // Aba 1: Resumo da Oficina e Grupos
+        $sheetOverview = $spreadsheet->getActiveSheet();
+        $sheetOverview->setTitle('Resumo da Oficina');
+        $sheetOverview->mergeCells('A1:G1');
+        $sheetOverview->setCellValue('A1', 'RELATÓRIO OFICINA DAS MISSÕES - '.$data['classroom']->name.' ('.$data['classroom']->code.')');
+        $sheetOverview->getStyle('A1')->getFont()->setBold(true)->setSize(13)->getColor()->setARGB('FF250048');
+
+        $groupHeaders = [
+            'Grupo',
+            'Código do Grupo',
+            'Código da Missão',
+            'Status',
+            'Tema Escolhido',
+            'Título do Desafio',
+            'Participantes (Criadores)',
+            'Cartões Criados',
+            'Resoluções Recebidas',
+        ];
+        $sheetOverview->fromArray([$groupHeaders], null, 'A3');
+        $sheetOverview->getStyle('A3:I3')->applyFromArray($headerStyle);
+        $sheetOverview->getRowDimension(3)->setRowHeight(26);
+
+        $rowIdx = 4;
+        foreach ($data['groups'] as $group) {
+            $sheetOverview->fromArray([[
+                $group['name'],
+                $group['join_code'],
+                $group['play_code'] ?? 'Não publicada',
+                $group['status_label'],
+                $group['theme_title'],
+                $group['challenge_title'],
+                $group['creators_label'],
+                count($group['cards']),
+                count($group['submissions']),
+            ]], null, 'A'.$rowIdx);
+            $rowIdx++;
+        }
+        foreach (range(1, count($groupHeaders)) as $cIdx) {
+            $sheetOverview->getColumnDimension(Coordinate::stringFromColumnIndex($cIdx))->setAutoSize(true);
+        }
+
+        // Aba 2: Cartões Criados
+        $sheetCards = $spreadsheet->createSheet();
+        $sheetCards->setTitle('Cartões Criados');
+        $cardHeaders = ['Grupo', 'Código do Grupo', 'Tipo do Cartão', 'Modo', 'Título', 'Conteúdo', 'Detalhes / Opções'];
+        $sheetCards->fromArray([$cardHeaders], null, 'A1');
+        $sheetCards->getStyle('A1:G1')->applyFromArray($headerStyle);
+        $sheetCards->getRowDimension(1)->setRowHeight(26);
+
+        $cardRowIdx = 2;
+        foreach ($data['groups'] as $group) {
+            foreach ($group['cards'] as $card) {
+                $sheetCards->fromArray([[
+                    $group['name'],
+                    $group['join_code'],
+                    $card['type_label'],
+                    $card['mode_label'],
+                    $card['title'],
+                    $card['content_text'] ?: '—',
+                    $card['extra_summary'] ?: '—',
+                ]], null, 'A'.$cardRowIdx);
+                $cardRowIdx++;
+            }
+        }
+        foreach (range(1, count($cardHeaders)) as $cIdx) {
+            $sheetCards->getColumnDimension(Coordinate::stringFromColumnIndex($cIdx))->setAutoSize(true);
+        }
+
+        // Aba 3: Respostas dos Alunos por Grupo
+        $sheetSubs = $spreadsheet->createSheet();
+        $sheetSubs->setTitle('Respostas das Missões');
+        $subHeaders = [
+            'Grupo',
+            'Código do Grupo',
+            'Código da Missão',
+            'Tema Escolhido',
+            'Alunos que Acessaram',
+            'Status',
+            'Data de Envio',
+            'Pistas Utilizadas',
+            'Respostas nas Pistas',
+            'Conclusão e Justificativa',
+        ];
+        $sheetSubs->fromArray([$subHeaders], null, 'A1');
+        $sheetSubs->getStyle('A1:J1')->applyFromArray($headerStyle);
+        $sheetSubs->getRowDimension(1)->setRowHeight(26);
+
+        $subRowIdx = 2;
+        foreach ($data['groups'] as $group) {
+            if (empty($group['submissions'])) {
+                $sheetSubs->fromArray([[
+                    $group['name'],
+                    $group['join_code'],
+                    $group['play_code'] ?? 'Não publicada',
+                    $group['theme_title'],
+                    'Nenhum acesso registrado',
+                    '—',
+                    '—',
+                    '—',
+                    '—',
+                    '—',
+                ]], null, 'A'.$subRowIdx);
+                $subRowIdx++;
+
+                continue;
+            }
+
+            foreach ($group['submissions'] as $sub) {
+                $clueRespText = collect($sub['clue_responses'])
+                    ->map(fn (array $cr) => $cr['clue_title'].': '.$cr['formatted'])
+                    ->implode(' | ');
+
+                $sheetSubs->fromArray([[
+                    $group['name'],
+                    $group['join_code'],
+                    $group['play_code'] ?? 'Não publicada',
+                    $group['theme_title'],
+                    $sub['students_label'],
+                    $sub['status'],
+                    $sub['completed_at'],
+                    ! empty($sub['used_clues']) ? implode(', ', $sub['used_clues']) : '—',
+                    $clueRespText !== '' ? $clueRespText : '—',
+                    $sub['answer_text'] !== '' ? $sub['answer_text'] : '—',
+                ]], null, 'A'.$subRowIdx);
+                $subRowIdx++;
+            }
+        }
+        foreach (range(1, count($subHeaders)) as $cIdx) {
+            $sheetSubs->getColumnDimension(Coordinate::stringFromColumnIndex($cIdx))->setAutoSize(true);
+        }
+
+        $writer = new Xlsx($spreadsheet);
+        ob_start();
+        $writer->save('php://output');
+
+        return (string) ob_get_clean();
     }
 }

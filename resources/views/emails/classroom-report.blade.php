@@ -18,20 +18,31 @@
             </p>
 
             <div style="background-color: #f7f3fb; border-radius: 12px; padding: 16px; margin: 20px 0; border: 1px solid #e5d8f3;">
-                <p style="margin: 0 0 8px 0; font-size: 12px; font-weight: bold; color: #250048; text-transform: uppercase;">Resumo Rápido da Turma:</p>
-                <ul style="margin: 0; padding-left: 20px; font-size: 13px; color: #171026; line-height: 1.8;">
-                    <li><strong>Aproveitamento da Sala:</strong> {{ $reportData['classroom_accuracy'] }}%</li>
-                    <li><strong>Total de Alunos:</strong> {{ $reportData['total_students'] }} ({{ $reportData['completed_count'] }} concluídos)</li>
-                    <li><strong>Tempo Médio por Questão:</strong> {{ $reportData['overall_avg_response_time'] }}s</li>
-                    <li><strong>Modo de Jogo:</strong> {{ $classroom->isCorujao() ? 'Modo Corujão (Hardcore)' : 'Modo Corujinha (Padrão)' }}</li>
-                </ul>
+                @if(! empty($reportData['is_mission_mode']))
+                    <p style="margin: 0 0 8px 0; font-size: 12px; font-weight: bold; color: #250048; text-transform: uppercase;">Resumo Rápido da Oficina das Missões:</p>
+                    <ul style="margin: 0; padding-left: 20px; font-size: 13px; color: #171026; line-height: 1.8;">
+                        <li><strong>Grupos na Sala:</strong> {{ $reportData['total_groups'] ?? 0 }} ({{ $reportData['published_groups'] ?? 0 }} publicadas)</li>
+                        <li><strong>Cartões Criados:</strong> {{ $reportData['total_cards'] ?? 0 }}</li>
+                        <li><strong>Resoluções Concluídas:</strong> {{ $reportData['completed_submissions'] ?? 0 }} / {{ $reportData['total_submissions'] ?? 0 }}</li>
+                    </ul>
+                @else
+                    <p style="margin: 0 0 8px 0; font-size: 12px; font-weight: bold; color: #250048; text-transform: uppercase;">Resumo Rápido da Turma:</p>
+                    <ul style="margin: 0; padding-left: 20px; font-size: 13px; color: #171026; line-height: 1.8;">
+                        <li><strong>Aproveitamento da Sala:</strong> {{ $reportData['classroom_accuracy'] }}%</li>
+                        <li><strong>Total de Alunos:</strong> {{ $reportData['total_students'] }} ({{ $reportData['completed_count'] }} concluídos)</li>
+                        <li><strong>Tempo Médio por Questão:</strong> {{ $reportData['overall_avg_response_time'] }}s</li>
+                        <li><strong>Modo de Jogo:</strong> {{ $classroom->isCorujao() ? 'Modo Corujão (Hardcore)' : 'Modo Corujinha (Padrão)' }}</li>
+                    </ul>
+                @endif
             </div>
 
             <p style="font-size: 12px; color: #6b5887; line-height: 1.8;">
                 <strong>Arquivos anexados a este e-mail:</strong><br>
                 <span style="display: inline-block; padding: 2px 6px; background-color: #f1ebf9; color: #250048; border-radius: 4px; font-weight: bold; font-size: 11px;">PDF</span> <code>relatorio_{{ $classroom->code }}.pdf</code> - Relatório visual executivo em PDF.<br>
-                <span style="display: inline-block; padding: 2px 6px; background-color: #f1ebf9; color: #250048; border-radius: 4px; font-weight: bold; font-size: 11px;">XLSX</span> <code>desempenho_{{ $classroom->code }}.xlsx</code> - Planilha Excel completa com tempos e respostas de cada aluno.<br>
-                <span style="display: inline-block; padding: 2px 6px; background-color: #f1ebf9; color: #250048; border-radius: 4px; font-weight: bold; font-size: 11px;">ZIP</span> <code>cards_estudantes_{{ $classroom->code }}.zip</code> - Arquivo compactado contendo as imagens individuais dos alunos.
+                <span style="display: inline-block; padding: 2px 6px; background-color: #f1ebf9; color: #250048; border-radius: 4px; font-weight: bold; font-size: 11px;">XLSX</span> <code>desempenho_{{ $classroom->code }}.xlsx</code> - Planilha Excel completa.<br>
+                @if(empty($reportData['is_mission_mode']))
+                    <span style="display: inline-block; padding: 2px 6px; background-color: #f1ebf9; color: #250048; border-radius: 4px; font-weight: bold; font-size: 11px;">ZIP</span> <code>cards_estudantes_{{ $classroom->code }}.zip</code> - Arquivo compactado contendo as imagens individuais dos alunos.
+                @endif
             </p>
 
             <div style="margin-top: 25px; padding-top: 15px; border-top: 1px solid #eee; font-size: 11px; color: #9c89b8; text-align: center;">

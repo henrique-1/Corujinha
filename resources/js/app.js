@@ -89,6 +89,15 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
+    if (window.__MISSION_PLAYER_COLLAB__) {
+        Promise.all([
+            import('./echo'),
+            import('./mission-player-collab'),
+        ]).then(([, { initMissionPlayerCollab }]) => {
+            initMissionPlayerCollab();
+        });
+    }
+
     if (window.__MISSION_PREVIEW__) {
         import('./echo').then(() => {
             window.Echo.channel(`mission.group.${window.__MISSION_PREVIEW__.groupUuid}`)

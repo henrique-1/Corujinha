@@ -22,7 +22,7 @@ class ClassroomReportMail extends Mailable
         public array $reportData,
         public string $pdfBinary,
         public string $xlsxBinary,
-        public string $imagesZipBinary
+        public ?string $imagesZipBinary = null
     ) {}
 
     public function envelope(): Envelope
@@ -48,13 +48,18 @@ class ClassroomReportMail extends Mailable
     {
         $code = $this->classroom->code;
 
-        return [
+        $attachments = [
             Attachment::fromData(fn () => $this->pdfBinary, "relatorio_{$code}.pdf")
                 ->withMime('application/pdf'),
             Attachment::fromData(fn () => $this->xlsxBinary, "desempenho_{$code}.xlsx")
                 ->withMime('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'),
-            Attachment::fromData(fn () => $this->imagesZipBinary, "cards_estudantes_{$code}.zip")
-                ->withMime('application/zip'),
         ];
+
+        if ($this->imagesZipBinary !== null && $this->imagesZipBinary !== '') {
+            $attachments[] = Attachment::fromData(fn () => $this->imagesZipBinary, "cards_estudantes_{$code}.zip")
+                ->withMime('application/zip');
+        }
+
+        return $attachments;
     }
 }

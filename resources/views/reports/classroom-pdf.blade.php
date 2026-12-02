@@ -489,15 +489,24 @@
                     <td class="text-center" style="font-weight: 700; color: #250048;">{{ $stat['index'] }}</td>
                     <td>
                         <strong>{{ \Illuminate\Support\Str::limit($stat['prompt'], 90) }}</strong>
+                        @if(! empty($stat['question_type_label']))
+                            <br><span style="color: #38215f; font-size: 7px; font-weight: 700; text-transform: uppercase;">Tipo: {{ $stat['question_type_label'] }}</span>
+                        @endif
                         @if($stat['support_title'])
                             <br><span style="color: #6c41c0; font-size: 7.5px;">Texto-Base / Suporte: {{ $stat['support_title'] }}</span>
                         @endif
                     </td>
-                    <td class="text-center" style="color: #047857; font-weight: 700;">{{ $stat['correct_count'] }}</td>
-                    <td class="text-center" style="color: #be123c; font-weight: 700;">{{ $stat['wrong_count'] }}</td>
-                    <td class="text-center" style="font-weight: 700; color: {{ $stat['accuracy_rate'] >= 70 ? '#047857' : ($stat['accuracy_rate'] >= 50 ? '#854d0e' : '#be123c') }};">
-                        {{ $stat['accuracy_rate'] }}%
-                    </td>
+                    @if(($stat['pending_grading_count'] ?? 0) > 0 && ($stat['correct_count'] + $stat['wrong_count']) === 0)
+                        <td colspan="3" class="text-center" style="color: #854d0e; font-weight: 700; font-size: 8px;">
+                            Aguardando correção manual ({{ $stat['pending_grading_count'] }})
+                        </td>
+                    @else
+                        <td class="text-center" style="color: #047857; font-weight: 700;">{{ $stat['correct_count'] }}</td>
+                        <td class="text-center" style="color: #be123c; font-weight: 700;">{{ $stat['wrong_count'] }}</td>
+                        <td class="text-center" style="font-weight: 700; color: {{ $stat['accuracy_rate'] >= 70 ? '#047857' : ($stat['accuracy_rate'] >= 50 ? '#854d0e' : '#be123c') }};">
+                            {{ $stat['accuracy_rate'] }}%
+                        </td>
+                    @endif
                     <td class="text-center" style="color: #553280;">{{ $stat['avg_time_seconds'] }}s</td>
                 </tr>
             @endforeach
