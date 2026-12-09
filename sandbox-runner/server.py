@@ -4,6 +4,7 @@ Servico HTTP independente do PHP para compilacao e execucao isolada de codigo
 (Portugol, C, C++, Java, Python, Node.js, Rust) e avaliacao de LFA.
 """
 
+import ctypes
 import hashlib
 import hmac
 import json
@@ -24,15 +25,30 @@ PORT = int(os.environ.get("SANDBOX_PORT", "4100"))
 SECRET = os.environ.get("SANDBOX_RUNNER_SECRET", "")
 MAX_STDOUT_BYTES = 64 * 1024
 MAX_STDERR_BYTES = 16 * 1024
+MAX_REQUEST_BYTES = 1024 * 1024  # 1 MB
+
+
+def _harden_server_process() -> None:
+    """Impede leitura de /proc/1/environ ou ptrace contra o processo servidor."""
+    try:
+        libc = ctypes.CDLL("libc.so.6")
+        libc.prctl(4, 0, 0, 0, 0)  # PR_SET_DUMPABLE = 0
+    except Exception:
+        pass
 
 
 def _make_preexec_limits(cpu_seconds: int, memory_mb: int, allow_multi_thread: bool = False):
     """Aplica limites de kernel POSIX antes do exec do processo do aluno."""
     mem_bytes = max(64, memory_mb) * 1024 * 1024
+    nproc_limit = 64 if allow_multi_thread else 32
 
     def _apply() -> None:
         resource.setrlimit(resource.RLIMIT_CPU, (cpu_seconds, cpu_seconds + 1))
         resource.setrlimit(resource.RLIMIT_FSIZE, (4 * 1024 * 1024, 4 * 1024 * 1024))
+        try:
+            resource.setrlimit(resource.RLIMIT_NPROC, (nproc_limit, nproc_limit))
+        except Exception:
+            pass
         if not allow_multi_thread:
             # Java/Node/Rust runtime threads precisam de espaco virtual maior;
             # para C/C++/Python aplicamos RLIMIT_AS estrito.
@@ -234,7 +250,16 @@ class SandboxHandler(BaseHTTPRequestHandler):
         self._send_json(404, {"error": "Not found"})
 
     def do_POST(self) -> None:
-        length = int(self.headers.get("Content-Length", "0"))
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+        except ValueError:
+            self._send_json(400, {"error": "Invalid Content-Length"})
+            return
+
+        if length < 0 or length > MAX_REQUEST_BYTES:
+            self._send_json(413, {"error": "Payload too large"})
+            return
+
         body = self.rfile.read(length)
 
         if not self._verify_signature(body):
@@ -259,6 +284,7 @@ class SandboxHandler(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
+    _harden_server_process()
     server = ThreadingHTTPServer((HOST, PORT), SandboxHandler)
     print(f"Corujinha Sandbox Runner listening on http://{HOST}:{PORT}")
     server.serve_forever()

@@ -1023,6 +1023,22 @@ class ClassroomPlayerController extends Controller
             return response()->json(['error' => 'Sessão de estudante inválida.'], 401);
         }
 
+        $availability = $classroom->accessAvailability();
+        if (! $availability['available']) {
+            return response()->json([
+                'closed' => true,
+                'error' => $availability['message'] ?? 'A avaliação foi finalizada pelo professor.',
+            ], 422);
+        }
+
+        if ($attempt->isWaitingAuthorization()) {
+            return response()->json(['error' => 'Dispositivo aguardando autorização do professor.'], 403);
+        }
+
+        if ($attempt->status !== 'in_progress') {
+            return response()->json(['error' => 'A tentativa já foi finalizada.'], 422);
+        }
+
         $validated = $request->validate([
             'question_id' => ['required', 'string'],
             'answer' => ['required', 'string', 'max:100000'],
@@ -1073,6 +1089,10 @@ class ClassroomPlayerController extends Controller
 
         if (! $attempt) {
             return response()->json(['error' => 'Sessão de estudante inválida.'], 401);
+        }
+
+        if ($attempt->isWaitingAuthorization()) {
+            return response()->json(['error' => 'Dispositivo aguardando autorização do professor.'], 403);
         }
 
         $question = $classroom->assessment->questions()

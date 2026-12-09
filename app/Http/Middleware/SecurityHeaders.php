@@ -22,6 +22,23 @@ class SecurityHeaders
         $response->headers->set('Referrer-Policy', 'strict-origin-when-cross-origin', false);
         $response->headers->set('Permissions-Policy', 'camera=(), microphone=(), geolocation=()', false);
 
+        if ($request->isSecure() || app()->isProduction()) {
+            $response->headers->set('Strict-Transport-Security', 'max-age=31536000; includeSubDomains', false);
+        }
+
+        $csp = implode('; ', [
+            "default-src 'self'",
+            "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://www.clarity.ms https://scripts.clarity.ms",
+            "style-src 'self' 'unsafe-inline' https://fonts.bunny.net",
+            "font-src 'self' data: https://fonts.bunny.net",
+            "img-src 'self' data: blob: https:",
+            "connect-src 'self' ws: wss: https://www.clarity.ms https://*.clarity.ms",
+            "frame-ancestors 'self'",
+            "base-uri 'self'",
+            "object-src 'none'",
+        ]);
+        $response->headers->set('Content-Security-Policy', $csp, false);
+
         return $response;
     }
 }

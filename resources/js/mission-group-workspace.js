@@ -1,3 +1,5 @@
+import DOMPurify from 'dompurify';
+
 /**
  * mission-group-workspace.js
  * Sincronização colaborativa em tempo real dentro do grupo criador via Laravel Reverb e autosave granular.
@@ -324,7 +326,7 @@ export function initMissionGroupWorkspace() {
                     <span class="text-xs font-bold text-cloud-burst-700">${escapeHtml(gameTitle)}</span>
                 </div>
                 ${challengePayload?.title ? `<h3 class="text-base font-bold font-heading text-cloud-burst-950">${escapeHtml(challengePayload.title)}</h3>` : ''}
-                <div class="rich-text-content prose prose-sm max-w-none text-cloud-burst-900">${challengePayload?.content || '<p class="text-cloud-burst-500 italic">Nenhum texto informado ainda.</p>'}</div>
+                <div class="rich-text-content prose prose-sm max-w-none text-cloud-burst-900">${challengePayload?.content ? DOMPurify.sanitize(challengePayload.content) : '<p class="text-cloud-burst-500 italic">Nenhum texto informado ainda.</p>'}</div>
                 ${columnsHtml ? `<div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">${columnsHtml}</div>` : ''}
                 ${tablesHtml ? `<div class="space-y-3 pt-1">${tablesHtml}</div>` : ''}
             </div>

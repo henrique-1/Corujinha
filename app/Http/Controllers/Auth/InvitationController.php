@@ -26,9 +26,9 @@ class InvitationController extends Controller
             ->where('status', 'pending')
             ->first();
 
-        if (! $user) {
+        if (! $user || ($user->invitation_sent_at && $user->invitation_sent_at->lt(now()->subHours(72)))) {
             return redirect()->route('login')->withErrors([
-                'email' => 'Link de convite inválido ou já utilizado.',
+                'email' => 'Link de convite inválido ou expirado.',
             ]);
         }
 
@@ -46,7 +46,7 @@ class InvitationController extends Controller
             ->where('status', 'pending')
             ->first();
 
-        if (! $user) {
+        if (! $user || ($user->invitation_sent_at && $user->invitation_sent_at->lt(now()->subHours(72)))) {
             return redirect()->route('login')->withErrors([
                 'email' => 'Link de convite inválido ou expirado.',
             ]);

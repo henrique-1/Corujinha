@@ -43,10 +43,6 @@ class ProgrammingExecutionCompleted implements ShouldBroadcastNow
         return [
             'question_id' => $this->questionUuid,
             'execution_status' => $this->answer->execution_status,
-            'is_correct_initial' => (bool) $this->answer->is_correct_initial,
-            'is_correct_final' => (bool) $this->answer->is_correct_final,
-            'score' => $this->answer->score,
-            'execution_result' => $this->answer->execution_result,
         ];
     }
 }

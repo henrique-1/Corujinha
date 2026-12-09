@@ -183,7 +183,7 @@
                             <p class="text-xs font-bold font-heading text-cloud-burst-800" data-math>{{ $q->support_title }}</p>
                         @endif
                         @if($q->support_text)
-                            <div class="text-xs text-cloud-burst-900 leading-relaxed bg-magnolia-50/50 p-3 rounded-xl border border-magnolia-200" data-math>{!! $q->support_text !!}</div>
+                            <div class="text-xs text-cloud-burst-900 leading-relaxed bg-magnolia-50/50 p-3 rounded-xl border border-magnolia-200" data-math>{!! \App\Services\RichTextSanitizer::toHtml($q->support_text) !!}</div>
                         @endif
                         @if($q->hasImageSupport())
                             <div class="my-2">

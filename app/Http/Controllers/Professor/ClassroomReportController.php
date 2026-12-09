@@ -84,7 +84,13 @@ class ClassroomReportController extends Controller
     {
         $this->authorizeClassroom($sala);
 
-        $targetEmail = $request->filled('email') ? $request->input('email') : Auth::user()->email;
+        $validated = $request->validate([
+            'email' => ['nullable', 'email', 'max:255'],
+        ], [
+            'email.email' => 'Informe um endereço de e-mail válido.',
+        ]);
+
+        $targetEmail = ! empty($validated['email']) ? $validated['email'] : Auth::user()->email;
         $data = $this->dataService->getData($sala);
 
         $pdfBinary = $this->pdfGenerator->generateClassroomPdf($data);

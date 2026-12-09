@@ -94,6 +94,6 @@ class ResetPasswordController extends Controller
         }
 
         return back()->withInput($request->only('email'))
-            ->withErrors(['email' => __($status)]);
+            ->withErrors(['email' => 'Não foi possível redefinir a senha. Verifique os dados informados ou solicite um novo link.']);
     }
 }

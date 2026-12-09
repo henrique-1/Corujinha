@@ -368,7 +368,7 @@ class QuestionController extends Controller
      */
     public function showExpectedAnswerImage(Question $question): StreamedResponse
     {
-        if (! $this->canViewSupportImage($question) || ! $question->hasExpectedAnswerImage()) {
+        if (! $this->canViewExpectedAnswerImage($question) || ! $question->hasExpectedAnswerImage()) {
             abort(404);
         }
 
@@ -429,6 +429,30 @@ class QuestionController extends Controller
 
         $attempt = StudentAttempt::with('classroom.assessment.questions')->find($attemptId);
         if (! $attempt || ! $attempt->classroom || ! $attempt->classroom->assessment) {
+            return false;
+        }
+
+        return $attempt->classroom->assessment->questions->contains('id', $question->id);
+    }
+
+    private function canViewExpectedAnswerImage(Question $question): bool
+    {
+        $user = Auth::user();
+        if ($user && $user->isActive() && $question->canView($user)) {
+            return true;
+        }
+
+        $attemptId = session('current_attempt_id');
+        if (! $attemptId) {
+            return false;
+        }
+
+        $attempt = StudentAttempt::with('classroom.assessment.questions')->find($attemptId);
+        if (! $attempt || ! $attempt->classroom || ! $attempt->classroom->assessment) {
+            return false;
+        }
+
+        if (! in_array($attempt->status, ['submitted', 'reviewed', 'completed'], true) && $attempt->classroom->is_active) {
             return false;
         }
 

@@ -168,7 +168,7 @@ Route::middleware(['auth', 'role'])->prefix('seguranca')->name('security.')->gro
 | Perfil do Usuário & Alteração de E-mail (Double-Opt-In)
 |--------------------------------------------------------------------------
 */
-Route::middleware(['auth'])->prefix('perfil')->name('profile.')->group(function () {
+Route::middleware(['auth', 'role'])->prefix('perfil')->name('profile.')->group(function () {
     Route::get('/', [ProfileController::class, 'edit'])->name('edit');
     Route::match(['put', 'patch'], '/', [ProfileController::class, 'update'])->name('update');
     Route::post('/foto', [ProfileController::class, 'updateAvatar'])->name('avatar.update');

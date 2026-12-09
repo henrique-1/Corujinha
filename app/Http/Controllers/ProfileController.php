@@ -165,7 +165,9 @@ class ProfileController extends Controller
      */
     public function showEnterNewEmail(string $token): View|RedirectResponse
     {
-        $changeRequest = EmailChangeRequest::where('step1_token', $token)->first();
+        $changeRequest = EmailChangeRequest::where('step1_token', $token)
+            ->where('user_id', Auth::id())
+            ->first();
 
         if (! $changeRequest || ! $changeRequest->isStep1Valid()) {
             return redirect()->route('profile.edit')
@@ -180,7 +182,9 @@ class ProfileController extends Controller
      */
     public function submitNewEmail(Request $request, string $token): RedirectResponse
     {
-        $changeRequest = EmailChangeRequest::where('step1_token', $token)->first();
+        $changeRequest = EmailChangeRequest::where('step1_token', $token)
+            ->where('user_id', Auth::id())
+            ->first();
 
         if (! $changeRequest || ! $changeRequest->isStep1Valid()) {
             return redirect()->route('profile.edit')
@@ -223,7 +227,9 @@ class ProfileController extends Controller
      */
     public function confirmNewEmail(string $token): RedirectResponse
     {
-        $changeRequest = EmailChangeRequest::where('step2_token', $token)->first();
+        $changeRequest = EmailChangeRequest::where('step2_token', $token)
+            ->where('user_id', Auth::id())
+            ->first();
 
         if (! $changeRequest || ! $changeRequest->isStep2Valid()) {
             return redirect()->route('profile.edit')

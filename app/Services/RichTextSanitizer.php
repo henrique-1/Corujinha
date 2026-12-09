@@ -175,7 +175,7 @@ class RichTextSanitizer
      */
     public static function containsHtmlTags(string $content): bool
     {
-        return (bool) preg_match('/<\s*\/?\s*[a-z][a-z0-9]*(\s+[^>]*)?>/i', $content);
+        return (bool) preg_match('/<\s*\/?\s*[a-z]/i', $content);
     }
 
     private static function sanitizeChildren(DOMNode $parent, DOMDocument $doc, bool $essayMode = false): void

@@ -79,7 +79,13 @@ class AssessmentReportController extends Controller
     {
         $this->authorizeAssessment($avaliacao);
 
-        $targetEmail = $request->filled('email') ? $request->input('email') : Auth::user()->email;
+        $validated = $request->validate([
+            'email' => ['nullable', 'email', 'max:255'],
+        ], [
+            'email.email' => 'Informe um endereço de e-mail válido.',
+        ]);
+
+        $targetEmail = ! empty($validated['email']) ? $validated['email'] : Auth::user()->email;
         $data = $this->dataService->getData($avaliacao);
 
         $pdfBinary = $this->pdfGenerator->generateAssessmentPdf($data);
