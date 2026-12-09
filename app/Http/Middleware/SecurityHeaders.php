@@ -28,12 +28,14 @@ class SecurityHeaders
 
         $csp = implode('; ', [
             "default-src 'self'",
-            "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://www.clarity.ms https://scripts.clarity.ms",
+            "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://www.clarity.ms https://scripts.clarity.ms https://*.clarity.ms",
             "style-src 'self' 'unsafe-inline' https://fonts.bunny.net",
             "font-src 'self' data: https://fonts.bunny.net",
             "img-src 'self' data: blob: https:",
             "media-src 'self' data: blob: https://static.blockly.com",
             "connect-src 'self' ws: wss: https://www.clarity.ms https://*.clarity.ms https://static.blockly.com",
+            "worker-src 'self' blob:",
+            "frame-src 'self' https://*.clarity.ms",
             "frame-ancestors 'self'",
             "base-uri 'self'",
             "object-src 'none'",
