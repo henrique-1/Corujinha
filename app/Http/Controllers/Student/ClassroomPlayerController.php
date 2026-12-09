@@ -8,6 +8,7 @@ use App\Events\MissionSubmissionSynced;
 use App\Events\StudentAttemptUpdated;
 use App\Events\StudentJoinedClassroom;
 use App\Http\Controllers\Controller;
+use App\Jobs\ExecuteProgrammingSubmissionJob;
 use App\Models\Classroom;
 use App\Models\ClassroomGroup;
 use App\Models\MissionSubmission;
@@ -16,6 +17,8 @@ use App\Models\StudentAnswer;
 use App\Models\StudentAttempt;
 use App\Services\BroadcastService;
 use App\Services\MathComparisonService;
+use App\Services\Programming\AutomataGraderService;
+use App\Services\Programming\ProgrammingGraderService;
 use App\Services\RichTextSanitizer;
 use App\Services\SyntacticAnalysisGrader;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -464,6 +467,7 @@ class ClassroomPlayerController extends Controller
         $isDirectInput = $question->isDirectInput();
         $isEssay = $question->isEssay();
         $isSyntacticAnalysis = $question->isSyntacticAnalysis();
+        $isProgramming = $question->isProgrammingQuestion();
         $isTimeout = $request->boolean('is_timeout');
 
         // Sanitização de resposta vazia para null
@@ -472,7 +476,7 @@ class ClassroomPlayerController extends Controller
             $rawAnswer = trim($rawAnswer);
             if ($rawAnswer === '') {
                 $rawAnswer = null;
-            } elseif (! $isDirectInput && ! $isEssay && ! $isSyntacticAnalysis) {
+            } elseif (! $isDirectInput && ! $isEssay && ! $isSyntacticAnalysis && ! $isProgramming) {
                 $rawAnswer = strtoupper($rawAnswer);
             }
         }
@@ -481,7 +485,24 @@ class ClassroomPlayerController extends Controller
         $questionPoints = (float) ($question->pivot->points ?? 1.0);
         $customScore = null;
 
-        if ($isSyntacticAnalysis) {
+        if ($isProgramming) {
+            $validated = $request->validate([
+                'question_id' => ['required'],
+                'answer' => [$isTimeout ? 'nullable' : 'required', 'nullable', 'string', 'max:100000'],
+                'reason' => ['nullable', 'string', 'max:5000'],
+                'resolution_image' => ['nullable', 'image', 'max:10240'],
+                'time_spent' => ['nullable', 'integer', 'min:0'],
+            ], [
+                'answer.required' => 'Monte sua resposta antes de enviar.',
+                'resolution_image.image' => 'O arquivo da foto complementar deve ser uma imagem válida (JPG, PNG, WEBP).',
+                'resolution_image.max' => 'A foto complementar deve ter no máximo 10 MB.',
+            ]);
+
+            $givenAnswer = $validated['answer'] ?? null;
+            $isCorrect = false;
+            $customScore = 0.0;
+            $markers = [];
+        } elseif ($isSyntacticAnalysis) {
             $validated = $request->validate([
                 'question_id' => ['required'],
                 'answer' => [$isTimeout ? 'nullable' : 'required', 'nullable', 'string', 'max:100000'],
@@ -620,6 +641,8 @@ class ClassroomPlayerController extends Controller
             'is_correct_final' => $isCorrect,
             'score' => $score,
             'time_spent_seconds' => $seconds,
+            'execution_status' => $isProgramming ? 'pending' : null,
+            'execution_result' => $isProgramming ? null : null,
         ];
 
         if ($request->hasFile('resolution_image')) {
@@ -634,6 +657,11 @@ class ClassroomPlayerController extends Controller
             $saved = StudentAnswer::where($attributes)->first();
         }
 
+        if ($isProgramming && $saved) {
+            ExecuteProgrammingSubmissionJob::dispatch($saved->id, false, $questionPoints);
+            $saved->refresh();
+        }
+
         $attempt->recalculateScore();
 
         BroadcastService::dispatch(new StudentAttemptUpdated($attempt));
@@ -641,6 +669,8 @@ class ClassroomPlayerController extends Controller
         return response()->json([
             'success' => true,
             'resolution_image_url' => $saved?->resolution_image_url,
+            'execution_status' => $saved?->execution_status,
+            'execution_result' => $saved?->execution_result,
         ]);
     }
 
@@ -979,5 +1009,90 @@ class ClassroomPlayerController extends Controller
     private function resumeMissLimiterKey(Request $request): string
     {
         return 'sala-resume-miss:'.$request->ip();
+    }
+
+    /**
+     * Executa apenas o código / blocos / autômato do aluno durante a prova (botão "Testar").
+     */
+    public function testProgramming(Request $request, string $code): JsonResponse
+    {
+        $classroom = Classroom::where('code', strtoupper($code))->firstOrFail();
+        $attempt = $this->getAttempt($classroom);
+
+        if (! $attempt) {
+            return response()->json(['error' => 'Sessão de estudante inválida.'], 401);
+        }
+
+        $validated = $request->validate([
+            'question_id' => ['required', 'string'],
+            'answer' => ['required', 'string', 'max:100000'],
+            'custom_input' => ['nullable', 'string', 'max:10000'],
+            'test_strings' => ['nullable', 'array', 'max:20'],
+            'test_strings.*' => ['string', 'max:128'],
+        ]);
+
+        $question = $classroom->assessment->questions()
+            ->where('questions.uuid', $validated['question_id'])
+            ->first();
+
+        if (! $question || ! $question->isProgrammingQuestion()) {
+            return response()->json(['error' => 'Questão de programação não encontrada.'], 404);
+        }
+
+        $config = is_array($question->programming_config) ? $question->programming_config : [];
+        if (! (bool) ($config['allow_test_run'] ?? true)) {
+            return response()->json(['error' => 'Execução de teste prévio desabilitada pelo professor.'], 403);
+        }
+
+        if ($question->isFormalAutomata()) {
+            $result = app(AutomataGraderService::class)->testStudentOnly(
+                $question,
+                (string) $validated['answer'],
+                (array) ($validated['test_strings'] ?? [])
+            );
+
+            return response()->json($result);
+        }
+
+        $result = app(ProgrammingGraderService::class)->testStudentOnly(
+            $question,
+            (string) $validated['answer'],
+            $validated['custom_input'] ?? null
+        );
+
+        return response()->json($result);
+    }
+
+    /**
+     * Retorna o status atual da execução assíncrona de uma resposta de programação/LFA.
+     */
+    public function executionStatus(string $code, string $questionUuid): JsonResponse
+    {
+        $classroom = Classroom::where('code', strtoupper($code))->firstOrFail();
+        $attempt = $this->getAttempt($classroom);
+
+        if (! $attempt) {
+            return response()->json(['error' => 'Sessão de estudante inválida.'], 401);
+        }
+
+        $question = $classroom->assessment->questions()
+            ->where('questions.uuid', $questionUuid)
+            ->first();
+
+        if (! $question) {
+            return response()->json(['error' => 'Questão não encontrada.'], 404);
+        }
+
+        $answer = StudentAnswer::where('student_attempt_id', $attempt->id)
+            ->where('question_id', $question->id)
+            ->first();
+
+        return response()->json([
+            'execution_status' => $answer?->execution_status,
+            'is_correct_initial' => (bool) ($answer?->is_correct_initial ?? false),
+            'is_correct_final' => (bool) ($answer?->is_correct_final ?? false),
+            'score' => $answer?->score,
+            'execution_result' => $answer?->execution_result,
+        ]);
     }
 }

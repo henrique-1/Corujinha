@@ -27,6 +27,8 @@ class StudentAnswer extends Model
         'is_manually_graded',
         'manual_score',
         'teacher_comment',
+        'execution_status',
+        'execution_result',
     ];
 
     protected function casts(): array
@@ -40,6 +42,7 @@ class StudentAnswer extends Model
             'score' => 'float',
             'is_manually_graded' => 'boolean',
             'manual_score' => 'float',
+            'execution_result' => 'array',
         ];
     }
 

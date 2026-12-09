@@ -23,6 +23,7 @@ class Question extends Model
         'area',
         'answer_type',
         'syntactic_config',
+        'programming_config',
         'grade_level',
         'time_limit_seconds',
         'support_type',
@@ -49,6 +50,7 @@ class Question extends Model
         'support_image_path',
         'expected_answer_image_path',
         'syntactic_config',
+        'programming_config',
         'correct_option',
         'expected_answer',
         'expected_answer_explanation',
@@ -67,6 +69,7 @@ class Question extends Model
             'time_limit_seconds' => 'integer',
             'focus_terms' => 'array',
             'syntactic_config' => 'array',
+            'programming_config' => 'array',
         ];
     }
 
@@ -324,9 +327,44 @@ class Question extends Model
         return ($this->answer_type ?? 'multiple_choice') === 'syntactic_analysis';
     }
 
+    public function isBlockProgramming(): bool
+    {
+        return ($this->answer_type ?? 'multiple_choice') === 'block_programming';
+    }
+
+    public function isCodeProgramming(): bool
+    {
+        return ($this->answer_type ?? 'multiple_choice') === 'code_programming';
+    }
+
+    public function isFormalAutomata(): bool
+    {
+        return ($this->answer_type ?? 'multiple_choice') === 'formal_automata';
+    }
+
+    public function isProgrammingQuestion(): bool
+    {
+        return $this->isBlockProgramming()
+            || $this->isCodeProgramming()
+            || $this->isFormalAutomata();
+    }
+
     public function isMultipleChoice(): bool
     {
-        return ! $this->isDirectInput() && ! $this->isEssay() && ! $this->isSyntacticAnalysis();
+        return ! $this->isDirectInput()
+            && ! $this->isEssay()
+            && ! $this->isSyntacticAnalysis()
+            && ! $this->isProgrammingQuestion();
+    }
+
+    public function isProgrammingArea(): bool
+    {
+        $area = mb_strtolower($this->area ?? '');
+
+        return str_contains($area, 'programa')
+            || str_contains($area, 'computa')
+            || str_contains($area, 'informát')
+            || str_contains($area, 'informat');
     }
 
     public function isMathArea(): bool
@@ -384,11 +422,80 @@ class Question extends Model
             'require_command_highlight' => (bool) $this->require_command_highlight,
             'require_clue_highlight' => (bool) $this->require_clue_highlight,
             'require_justification' => (bool) ($this->require_justification ?? true),
-            'options' => ($this->isEssay() || $this->isSyntacticAnalysis()) ? [] : $this->options->map(fn (QuestionOption $opt): array => [
+            'options' => ($this->isEssay() || $this->isSyntacticAnalysis() || $this->isProgrammingQuestion()) ? [] : $this->options->map(fn (QuestionOption $opt): array => [
                 'letter' => $opt->letter,
                 'text' => $opt->text,
             ])->values()->all(),
             'syntactic_config' => $this->isSyntacticAnalysis() ? $this->toPlayerSyntacticConfig() : null,
+            'programming_config' => $this->isProgrammingQuestion() ? $this->toPlayerProgrammingConfig() : null,
+        ];
+    }
+
+    /**
+     * Serializa a configuração de programação/LFA sem expor o código ou gabarito do professor ao estudante.
+     *
+     * @return array<string, mixed>|null
+     */
+    public function toPlayerProgrammingConfig(): ?array
+    {
+        if (! $this->isProgrammingQuestion() || ! is_array($this->programming_config)) {
+            return null;
+        }
+
+        $config = $this->programming_config;
+        $publicTestCases = [];
+
+        foreach ((array) ($config['test_cases'] ?? []) as $case) {
+            if (! is_array($case)) {
+                continue;
+            }
+            if ((bool) ($case['is_public'] ?? false)) {
+                $publicTestCases[] = [
+                    'label' => (string) ($case['label'] ?? ''),
+                    'input' => (string) ($case['input'] ?? ''),
+                    'expected_output' => (string) ($case['expected_output'] ?? ''),
+                ];
+            }
+        }
+
+        if ($this->isBlockProgramming()) {
+            return [
+                'mode' => 'block_programming',
+                'starter_blocks' => $config['starter_blocks'] ?? null,
+                'allowed_categories' => array_values((array) ($config['allowed_categories'] ?? [])),
+                'public_test_cases' => $publicTestCases,
+                'allow_test_run' => (bool) ($config['allow_test_run'] ?? true),
+                'allow_resolution_image' => (bool) ($config['allow_resolution_image'] ?? true),
+            ];
+        }
+
+        if ($this->isCodeProgramming()) {
+            return [
+                'mode' => 'code_programming',
+                'language' => (string) ($config['language'] ?? 'portugol'),
+                'starter_code' => (string) ($config['starter_code'] ?? ''),
+                'public_test_cases' => $publicTestCases,
+                'allow_test_run' => (bool) ($config['allow_test_run'] ?? true),
+                'allow_resolution_image' => (bool) ($config['allow_resolution_image'] ?? true),
+            ];
+        }
+
+        $direction = (string) ($config['automata_direction'] ?? 'expression_to_automaton');
+
+        return [
+            'mode' => 'formal_automata',
+            'automata_direction' => $direction,
+            'automata_type' => (string) ($config['automata_type'] ?? 'dfa'),
+            'alphabet' => array_values((array) ($config['alphabet'] ?? [])),
+            'given_expression' => $direction === 'expression_to_automaton'
+                ? (string) ($config['given_expression'] ?? '')
+                : null,
+            'given_automaton' => $direction === 'automaton_to_expression'
+                ? ($config['given_automaton'] ?? null)
+                : null,
+            'public_test_cases' => $publicTestCases,
+            'allow_test_run' => (bool) ($config['allow_test_run'] ?? true),
+            'allow_resolution_image' => (bool) ($config['allow_resolution_image'] ?? true),
         ];
     }
 

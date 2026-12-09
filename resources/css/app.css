@@ -1,6 +1,17 @@
 @import 'tailwindcss';
 @import 'katex/dist/katex.min.css';
 
+/* Ajustes para o workspace Blockly/Scratch dentro do layout Tailwind */
+.blocklyFlyout[style*="display: none"] ~ .blocklyFlyoutScrollbar,
+.blocklyFlyoutScrollbar[style*="display: none"] {
+    display: none !important;
+}
+
+.blocklyToolboxDiv {
+    padding-left: 4px;
+    padding-right: 4px;
+}
+
 @source '../../vendor/laravel/framework/src/Illuminate/Pagination/resources/views/*.blade.php';
 @source '../../storage/framework/views/*.php';
 @source '../views/**/*.blade.php';

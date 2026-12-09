@@ -23,12 +23,13 @@ jobs:
         uses: appleboy/ssh-action@7eaf76671a0d7eec5d98ee897acda4f968735a17 # v1.2.0
         env:
           LARAVEL_ENV_ENCRYPTION_KEY: ${{ secrets.LARAVEL_ENV_ENCRYPTION_KEY }}
+          SANDBOX_RUNNER_SECRET: ${{ secrets.SANDBOX_RUNNER_SECRET }}
         with:
           host: ${{ secrets.VPS_HOST }}
           username: ${{ secrets.VPS_USER || 'bissoli-corujinha' }}
           port: ${{ secrets.VPS_PORT || 22 }}
           key: ${{ secrets.VPS_SSH_KEY }}
-          envs: LARAVEL_ENV_ENCRYPTION_KEY
+          envs: LARAVEL_ENV_ENCRYPTION_KEY,SANDBOX_RUNNER_SECRET
           script_stop: false
           script: |
             echo "==> Conectado à VPS! Preparando ambiente..."
@@ -68,8 +69,18 @@ jobs:
               cp .env.production .env
             fi
 
+            if [ -f ".env" ] && [ -n "$SANDBOX_RUNNER_SECRET" ]; then
+              if ! grep -qE '^SANDBOX_RUNNER_URL=' .env; then
+                echo "SANDBOX_RUNNER_URL=http://127.0.0.1:4100" >> .env
+              fi
+              if ! grep -qE '^SANDBOX_RUNNER_SECRET=' .env; then
+                printf 'SANDBOX_RUNNER_SECRET=%s\n' "$SANDBOX_RUNNER_SECRET" >> .env
+              fi
+            fi
+
             echo "==> Compilando assets com Vite e Tailwind..."
             npm ci --no-audit --no-fund
+            npm install --no-save --no-audit --no-fund blockly
             npm run build
 
             echo "==> Executando migrations do banco de dados..."
@@ -85,5 +96,23 @@ jobs:
             echo "==> Reiniciando workers de fila e servidor Reverb..."
             $PHP_BIN artisan queue:restart || true
             $PHP_BIN artisan reverb:restart || true
+
+            echo "==> Atualizando e iniciando Sandbox Runner isolado..."
+            if command -v docker >/dev/null 2>&1 && [ -f "sandbox-runner/docker-compose.yml" ]; then
+              SANDBOX_SECRET_VAL=$(grep -E '^SANDBOX_RUNNER_SECRET=' .env | cut -d '=' -f2- | tr -d '"' | tr -d "'" || true)
+              if [ -z "$SANDBOX_SECRET_VAL" ] && [ -n "$SANDBOX_RUNNER_SECRET" ]; then
+                SANDBOX_SECRET_VAL="$SANDBOX_RUNNER_SECRET"
+              fi
+              echo "SANDBOX_RUNTIME=runsc" > sandbox-runner/.env
+              if [ -n "$SANDBOX_SECRET_VAL" ]; then
+                printf 'SANDBOX_RUNNER_SECRET=%s\n' "$SANDBOX_SECRET_VAL" >> sandbox-runner/.env
+              fi
+              chmod 600 sandbox-runner/.env
+              cd sandbox-runner
+              docker compose up -d --build --remove-orphans
+              cd /home/bissoli-corujinha/htdocs/corujinha.bissoli.tech
+            else
+              echo "Aviso: Docker não encontrado na VPS; sandbox-runner não foi iniciado automaticamente."
+            fi
 
             echo "==> Deploy concluído com sucesso!"

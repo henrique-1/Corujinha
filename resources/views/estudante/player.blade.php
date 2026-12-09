@@ -236,6 +236,9 @@
 
                         {{-- Modo Análise Sintática de Frases (Língua Portuguesa) --}}
                         <div id="syntactic-analysis-container" class="hidden space-y-4"></div>
+
+                        {{-- Modo Programação (Blocos, Código e LFA) --}}
+                        <div id="programming-question-container" class="hidden space-y-4"></div>
                     </article>
                 </div>
             </div>
@@ -441,6 +444,7 @@
             code: @json($classroom->code),
             gameMode: @json($classroom->game_mode ?? 'corujinha'),
             saveUrl: @json(route('estudante.salvar_resposta', $classroom->code)),
+            testProgrammingUrl: @json(route('estudante.testar_programacao', $classroom->code)),
             recordTabSwitchUrl: @json(route('estudante.registrar_saida', $classroom->code)),
             finishUrl: @json(route('estudante.concluir_atividade', $classroom->code)),
             tabSwitchesCount: @json((int) ($attempt->tab_switches_count ?? 0)),

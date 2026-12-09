@@ -47,4 +47,10 @@ return [
         'key' => env('INDEXNOW_KEY', '0ac12cfc2bcf4188acd8597706efecb7'),
     ],
 
+    'sandbox_runner' => [
+        'url' => env('SANDBOX_RUNNER_URL', 'http://127.0.0.1:4100'),
+        'secret' => env('SANDBOX_RUNNER_SECRET', ''),
+        'timeout_seconds' => (int) env('SANDBOX_RUNNER_TIMEOUT', 20),
+    ],
+
 ];

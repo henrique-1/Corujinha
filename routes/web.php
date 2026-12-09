@@ -78,6 +78,11 @@ Route::prefix('sala')->name('estudante.')->group(function () {
         Route::post('/atividade/responder', [ClassroomPlayerController::class, 'saveAnswer'])
             ->middleware('throttle:student-answers')
             ->name('salvar_resposta');
+        Route::post('/atividade/testar-programacao', [ClassroomPlayerController::class, 'testProgramming'])
+            ->middleware('throttle:student-answers')
+            ->name('testar_programacao');
+        Route::get('/atividade/execucao-status/{questionUuid}', [ClassroomPlayerController::class, 'executionStatus'])
+            ->name('execucao_status');
         Route::post('/atividade/registrar-saida', [ClassroomPlayerController::class, 'recordTabSwitch'])
             ->name('registrar_saida');
         Route::post('/atividade/concluir', [ClassroomPlayerController::class, 'submitAttempt'])
@@ -198,6 +203,7 @@ Route::middleware(['auth', 'role:professor'])->prefix('professor')->name('profes
     Route::resource('perguntas', QuestionController::class)
         ->except(['show'])
         ->names('perguntas');
+    Route::post('/perguntas/testar-programacao', [QuestionController::class, 'testProgramming'])->name('perguntas.test_programming');
     Route::post('/perguntas/{pergunta}/compartilhar', [QuestionShareController::class, 'share'])->name('perguntas.share');
     Route::delete('/perguntas/{pergunta}/compartilhar/{share}', [QuestionShareController::class, 'removeShare'])->name('perguntas.share.destroy');
     Route::post('/perguntas/{pergunta}/clonar', [QuestionShareController::class, 'clone'])->name('perguntas.clone');

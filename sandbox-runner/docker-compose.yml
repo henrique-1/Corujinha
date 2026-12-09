@@ -1,0 +1,26 @@
+services:
+  sandbox-runner:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: corujinha-sandbox-runner
+    restart: unless-stopped
+    # Em VPS sem KVM usa gVisor (runsc) por padrão; em dev com KVM defina SANDBOX_RUNTIME=kata-clh no sandbox-runner/.env:
+    runtime: "${SANDBOX_RUNTIME:-runsc}"
+    # Expõe apenas em localhost (127.0.0.1) para que o PHP-FPM do host acesse com segurança:
+    ports:
+      - "127.0.0.1:4100:4100"
+    read_only: true
+    tmpfs:
+      - /tmp:rw,exec,nosuid,nodev,size=256m,uid=10001,gid=10001
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 128
+    mem_limit: 1024m
+    cpus: "2.0"
+    environment:
+      SANDBOX_HOST: "0.0.0.0"
+      SANDBOX_PORT: "4100"
+      SANDBOX_RUNNER_SECRET: "${SANDBOX_RUNNER_SECRET:-change-me-in-production}"

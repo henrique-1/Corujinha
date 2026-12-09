@@ -39,6 +39,12 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
+    if (document.getElementById('programming-question-builder')) {
+        import('./programming-question-builder').then(({ initProgrammingQuestionBuilder }) => {
+            initProgrammingQuestionBuilder();
+        });
+    }
+
     if (document.getElementById('challenge-editor')) {
         import('./rich-text-editor').then(({ initEssayEditor }) => {
             const textarea = document.getElementById('challenge-content-input');

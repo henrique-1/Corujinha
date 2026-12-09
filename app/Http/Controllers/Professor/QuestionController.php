@@ -12,8 +12,12 @@ use App\Models\QuestionOption;
 use App\Models\StudentAttempt;
 use App\Models\TeachingArea;
 use App\Services\BroadcastService;
+use App\Services\Programming\AutomataGraderService;
+use App\Services\Programming\RandomInputGeneratorService;
+use App\Services\Programming\SandboxRunnerClient;
 use App\Services\RichTextSanitizer;
 use App\Support\SyntacticAnalysisTaxonomy;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -140,6 +144,10 @@ class QuestionController extends Controller
             ? $this->normalizeSyntacticConfig($validated['syntactic_config'] ?? null)
             : null;
 
+        $programmingConfig = in_array($answerConfig['answer_type'], ['block_programming', 'code_programming', 'formal_automata'], true)
+            ? $this->normalizeProgrammingConfig($answerConfig['answer_type'], $validated['programming_config'] ?? null)
+            : null;
+
         $question = Question::create([
             'user_id' => Auth::id(),
             'folder_id' => $folderId,
@@ -148,6 +156,7 @@ class QuestionController extends Controller
             'area' => $validated['area'] ?? null,
             'answer_type' => $answerConfig['answer_type'],
             'syntactic_config' => $syntacticConfig,
+            'programming_config' => $programmingConfig,
             'expected_answer' => $answerConfig['answer_type'] === 'direct_input' ? ($validated['expected_answer'] ?? null) : null,
             'expected_answer_explanation' => $validated['expected_answer_explanation'] ?? null,
             'expected_answer_image_path' => $expectedAnswerImagePath,
@@ -263,6 +272,10 @@ class QuestionController extends Controller
             ? $this->normalizeSyntacticConfig($validated['syntactic_config'] ?? null)
             : null;
 
+        $programmingConfig = in_array($answerConfig['answer_type'], ['block_programming', 'code_programming', 'formal_automata'], true)
+            ? $this->normalizeProgrammingConfig($answerConfig['answer_type'], $validated['programming_config'] ?? null)
+            : null;
+
         $pergunta->update([
             'folder_id' => $folderId,
             'focus' => $focusPayload['focus'],
@@ -270,6 +283,7 @@ class QuestionController extends Controller
             'area' => $validated['area'] ?? null,
             'answer_type' => $answerConfig['answer_type'],
             'syntactic_config' => $syntacticConfig,
+            'programming_config' => $programmingConfig,
             'expected_answer' => $answerConfig['answer_type'] === 'direct_input' ? ($validated['expected_answer'] ?? null) : null,
             'expected_answer_explanation' => $validated['expected_answer_explanation'] ?? null,
             'expected_answer_image_path' => $expectedAnswerImagePath,
@@ -456,9 +470,10 @@ class QuestionController extends Controller
             'focus_terms.*' => ['string', 'max:255'],
             'folder_id' => ['nullable'],
             'area' => ['nullable', 'string', 'max:100'],
-            'answer_type' => ['nullable', 'in:multiple_choice,direct_input,essay,syntactic_analysis'],
+            'answer_type' => ['nullable', 'in:multiple_choice,direct_input,essay,syntactic_analysis,block_programming,code_programming,formal_automata'],
             'portuguese_subtype' => ['nullable', 'in:descriptors,simple_choice,essay,syntactic_analysis'],
             'syntactic_config' => ['nullable'],
+            'programming_config' => ['nullable'],
             'grade_level' => ['nullable', 'string', 'max:100'],
             'time_limit_seconds' => ['nullable', 'integer', 'min:30', 'max:3600'],
             'support_title' => ['nullable', 'string', 'max:255'],
@@ -484,12 +499,13 @@ class QuestionController extends Controller
 
         $isEssay = (! $isMath && $answerType === 'essay') || ($isPortuguese && $portugueseSubtype === 'essay');
         $isSyntacticAnalysis = $isPortuguese && ($answerType === 'syntactic_analysis' || $portugueseSubtype === 'syntactic_analysis');
+        $isProgramming = in_array($answerType, ['block_programming', 'code_programming', 'formal_automata'], true);
 
         if ($isMath && $answerType === 'direct_input') {
             $rules['expected_answer'] = ['required', 'string', 'max:2000'];
             $rules['correct_option'] = ['nullable'];
             $rules['options'] = ['nullable', 'array'];
-        } elseif ($isEssay || $isSyntacticAnalysis) {
+        } elseif ($isEssay || $isSyntacticAnalysis || $isProgramming) {
             $rules['correct_option'] = ['nullable'];
             $rules['options'] = ['nullable', 'array'];
         } else {
@@ -521,6 +537,13 @@ class QuestionController extends Controller
                 ]);
             }
             $validated['syntactic_config'] = $normalized;
+        }
+
+        if ($isProgramming) {
+            $validated['programming_config'] = $this->normalizeProgrammingConfig(
+                $answerType,
+                $request->input('programming_config')
+            );
         }
 
         return $validated;
@@ -586,6 +609,16 @@ class QuestionController extends Controller
                 'require_clue_highlight' => $request->boolean('require_clue_highlight', true),
                 'require_justification' => true,
                 'is_portuguese_descriptors' => true,
+            ];
+        }
+
+        if (in_array($validated['answer_type'] ?? '', ['block_programming', 'code_programming', 'formal_automata'], true)) {
+            return [
+                'answer_type' => (string) $validated['answer_type'],
+                'require_command_highlight' => false,
+                'require_clue_highlight' => false,
+                'require_justification' => false,
+                'is_portuguese_descriptors' => false,
             ];
         }
 
@@ -776,5 +809,190 @@ class QuestionController extends Controller
             'focus' => implode(', ', $terms),
             'focus_terms' => $terms,
         ];
+    }
+
+    /**
+     * Permite que o professor teste o gabarito de programação/LFA antes de salvar a questão.
+     */
+    public function testProgramming(Request $request): JsonResponse
+    {
+        $answerType = (string) $request->input('answer_type', 'code_programming');
+        $config = $this->normalizeProgrammingConfig($answerType, $request->input('programming_config'));
+
+        try {
+            if ($answerType === 'formal_automata') {
+                $question = new Question([
+                    'answer_type' => 'formal_automata',
+                    'programming_config' => $config,
+                ]);
+
+                $direction = (string) ($config['automata_direction'] ?? 'expression_to_automaton');
+                $rawSub = $direction === 'automaton_to_expression'
+                    ? (string) ($config['teacher_expression'] ?? '')
+                    : json_encode($config['teacher_automaton'] ?? [], JSON_UNESCAPED_UNICODE);
+
+                $result = app(AutomataGraderService::class)->testStudentOnly(
+                    $question,
+                    (string) $rawSub,
+                    array_map(static fn (array $c): string => (string) ($c['input'] ?? ''), (array) ($config['test_cases'] ?? []))
+                );
+
+                return response()->json($result);
+            }
+
+            $language = $answerType === 'block_programming'
+                ? 'python'
+                : (string) ($config['language'] ?? 'portugol');
+            $code = $answerType === 'block_programming'
+                ? (string) ($config['teacher_generated_code'] ?? '')
+                : (string) ($config['teacher_code'] ?? '');
+
+            $inputs = [];
+            $labels = [];
+            foreach ((array) ($config['test_cases'] ?? []) as $idx => $c) {
+                $inputs[] = (string) ($c['input'] ?? '');
+                $labels[] = (string) ($c['label'] ?? 'Caso '.($idx + 1));
+            }
+
+            $randomCount = max(0, min(15, (int) ($config['random_cases_count'] ?? 0)));
+            $randomSchema = (array) ($config['random_input_schema'] ?? []);
+            if ($randomCount > 0 && $randomSchema !== []) {
+                $randomInputs = app(RandomInputGeneratorService::class)
+                    ->generateProgrammingInputs($randomSchema, $randomCount);
+                foreach ($randomInputs as $idx => $randIn) {
+                    $inputs[] = $randIn;
+                    $labels[] = 'Entrada Aleatória '.($idx + 1);
+                }
+            }
+
+            if ($inputs === []) {
+                $inputs = [''];
+                $labels = ['Execução padrão'];
+            }
+
+            $result = app(SandboxRunnerClient::class)->executeBatch(
+                $language,
+                $code,
+                $inputs,
+                (int) ($config['timeout_ms'] ?? 3000)
+            );
+
+            if (isset($result['results']) && is_array($result['results'])) {
+                foreach ($result['results'] as $idx => &$resItem) {
+                    if (is_array($resItem)) {
+                        $resItem['label'] = $labels[$idx] ?? 'Teste '.($idx + 1);
+                        $resItem['input'] = $inputs[$idx] ?? '';
+                    }
+                }
+                unset($resItem);
+            }
+
+            return response()->json($result);
+        } catch (\Throwable $e) {
+            return response()->json([
+                'ok' => false,
+                'error' => $e->getMessage(),
+            ], 502);
+        }
+    }
+
+    /**
+     * Normaliza e valida a estrutura JSON de questões de Programação e LFA.
+     *
+     * @return array<string, mixed>
+     */
+    private function normalizeProgrammingConfig(string $answerType, mixed $raw): array
+    {
+        $data = is_string($raw) ? json_decode($raw, true) : $raw;
+        if (! is_array($data)) {
+            throw ValidationException::withMessages([
+                'programming_config' => 'Configuração de programação/autômato inválida.',
+            ]);
+        }
+
+        $testCases = [];
+        foreach ((array) ($data['test_cases'] ?? []) as $case) {
+            if (! is_array($case)) {
+                continue;
+            }
+            $testCases[] = [
+                'label' => mb_substr(trim((string) ($case['label'] ?? '')), 0, 80),
+                'input' => (string) ($case['input'] ?? ''),
+                'expected_output' => isset($case['expected_output']) ? (string) $case['expected_output'] : null,
+                'expected_accept' => isset($case['expected_accept']) ? (bool) $case['expected_accept'] : null,
+                'expected_tape' => isset($case['expected_tape']) ? (string) $case['expected_tape'] : null,
+                'is_public' => (bool) ($case['is_public'] ?? false),
+            ];
+        }
+
+        $base = [
+            'allow_test_run' => (bool) ($data['allow_test_run'] ?? true),
+            'allow_resolution_image' => (bool) ($data['allow_resolution_image'] ?? true),
+            'random_cases_count' => max(0, min(30, (int) ($data['random_cases_count'] ?? 0))),
+            'timeout_ms' => max(500, min(10000, (int) ($data['timeout_ms'] ?? 3000))),
+            'ignore_case' => (bool) ($data['ignore_case'] ?? false),
+            'test_cases' => $testCases,
+        ];
+
+        if ($answerType === 'block_programming') {
+            $teacherCode = trim((string) ($data['teacher_generated_code'] ?? ''));
+            if ($teacherCode === '') {
+                throw ValidationException::withMessages([
+                    'programming_config' => 'Monte os blocos de resposta do professor antes de salvar.',
+                ]);
+            }
+
+            return array_merge($base, [
+                'teacher_blocks' => $data['teacher_blocks'] ?? null,
+                'teacher_generated_code' => $teacherCode,
+                'starter_blocks' => $data['starter_blocks'] ?? null,
+                'allowed_categories' => array_values(array_filter(array_map('strval', (array) ($data['allowed_categories'] ?? [])))),
+                'random_input_schema' => array_values(array_filter((array) ($data['random_input_schema'] ?? []), 'is_array')),
+            ]);
+        }
+
+        if ($answerType === 'code_programming') {
+            $language = (string) ($data['language'] ?? 'portugol');
+            if (! in_array($language, SandboxRunnerClient::SUPPORTED_LANGUAGES, true)) {
+                throw ValidationException::withMessages([
+                    'programming_config' => 'Linguagem de programação não suportada.',
+                ]);
+            }
+            $teacherCode = trim((string) ($data['teacher_code'] ?? ''));
+            if ($teacherCode === '') {
+                throw ValidationException::withMessages([
+                    'programming_config' => 'Informe o código gabarito do professor.',
+                ]);
+            }
+
+            return array_merge($base, [
+                'language' => $language,
+                'teacher_code' => $teacherCode,
+                'starter_code' => (string) ($data['starter_code'] ?? ''),
+                'random_input_schema' => array_values(array_filter((array) ($data['random_input_schema'] ?? []), 'is_array')),
+            ]);
+        }
+
+        // formal_automata
+        $direction = (string) ($data['automata_direction'] ?? 'expression_to_automaton');
+        if (! in_array($direction, ['expression_to_automaton', 'automaton_to_expression'], true)) {
+            $direction = 'expression_to_automaton';
+        }
+        $automataType = (string) ($data['automata_type'] ?? 'dfa');
+        if (! in_array($automataType, AutomataGraderService::SUPPORTED_TYPES, true)) {
+            $automataType = 'dfa';
+        }
+        $alphabet = array_values(array_filter(array_map('trim', (array) ($data['alphabet'] ?? [])), static fn (string $s): bool => $s !== ''));
+
+        return array_merge($base, [
+            'automata_direction' => $direction,
+            'automata_type' => $automataType,
+            'alphabet' => $alphabet,
+            'given_expression' => (string) ($data['given_expression'] ?? ''),
+            'given_automaton' => $data['given_automaton'] ?? null,
+            'teacher_expression' => (string) ($data['teacher_expression'] ?? ''),
+            'teacher_automaton' => $data['teacher_automaton'] ?? null,
+            'check_formal_equivalence' => (bool) ($data['check_formal_equivalence'] ?? true),
+        ]);
     }
 }

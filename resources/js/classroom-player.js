@@ -8,6 +8,7 @@ import { getSelectionOffsets, renderHtmlWithHighlights } from './html-highlight'
 import { openConfirmDialog } from './dialog-modal';
 import { initEssayEditor } from './rich-text-editor';
 import { renderSyntacticAnalysisPlayer, validateSyntacticAnalysisAnswer } from './syntactic-analysis-player';
+import { renderProgrammingQuestionPlayer } from './programming-question-player';
 
 export function initClassroomPlayer() {
     const config = window.__CLASSROOM_DATA__;
@@ -567,14 +568,31 @@ export function initClassroomPlayer() {
         const diContainer = $('direct-input-container');
         const essayContainer = $('essay-input-container');
         const syntacticContainer = $('syntactic-analysis-container');
+        const programmingContainer = $('programming-question-container');
         const reasonContainer = $('reason-container');
+        const isProgrammingType = ['block_programming', 'code_programming', 'formal_automata'].includes(answerType);
 
         if (mcContainer) mcContainer.classList.toggle('hidden', answerType !== 'multiple_choice');
         if (diContainer) diContainer.classList.toggle('hidden', answerType !== 'direct_input');
         if (essayContainer) essayContainer.classList.toggle('hidden', answerType !== 'essay');
         if (syntacticContainer) syntacticContainer.classList.toggle('hidden', answerType !== 'syntactic_analysis');
+        if (programmingContainer) programmingContainer.classList.toggle('hidden', !isProgrammingType);
 
-        if (answerType === 'syntactic_analysis') {
+        if (isProgrammingType && programmingContainer) {
+            renderProgrammingQuestionPlayer({
+                container: programmingContainer,
+                question: q,
+                initialAnswer: s.answer || null,
+                testUrl: config.testProgrammingUrl,
+                csrfToken,
+                onAnswerChange: (val) => {
+                    s.answer = val;
+                },
+                onResolutionFileChange: (file) => {
+                    s.resolutionFile = file;
+                },
+            });
+        } else if (answerType === 'syntactic_analysis') {
             renderSyntacticAnalysisPlayer({
                 container: syntacticContainer,
                 question: q,
@@ -674,7 +692,12 @@ export function initClassroomPlayer() {
         if (!isTimeout) {
             const answerType = q.answer_type || 'multiple_choice';
 
-            if (answerType === 'syntactic_analysis') {
+            if (['block_programming', 'code_programming', 'formal_automata'].includes(answerType)) {
+                if (!String(s.answer || '').trim()) {
+                    toast('Monte sua resposta de programação ou autômato antes de avançar.');
+                    return false;
+                }
+            } else if (answerType === 'syntactic_analysis') {
                 const err = validateSyntacticAnalysisAnswer(q, s);
                 if (err) {
                     toast(err);
@@ -736,22 +759,43 @@ export function initClassroomPlayer() {
 
         // Envia resposta para o backend
         try {
-            const res = await fetch(config.saveUrl, {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'Accept': 'application/json',
-                    'X-CSRF-TOKEN': csrfToken
-                },
-                body: JSON.stringify({
-                    question_id: q.id,
-                    answer: s.answer || null,
-                    reason: s.reason || '',
-                    markers: s.markers || [],
-                    time_spent: s.timeUsed,
-                    is_timeout: Boolean(isTimeout)
-                })
-            });
+            let fetchOpts;
+            if (s.resolutionFile) {
+                const fd = new FormData();
+                fd.append('question_id', q.id);
+                if (s.answer) fd.append('answer', s.answer);
+                fd.append('reason', s.reason || '');
+                fd.append('time_spent', String(s.timeUsed || 0));
+                fd.append('is_timeout', isTimeout ? '1' : '0');
+                fd.append('resolution_image', s.resolutionFile);
+                fetchOpts = {
+                    method: 'POST',
+                    headers: {
+                        'Accept': 'application/json',
+                        'X-CSRF-TOKEN': csrfToken,
+                    },
+                    body: fd,
+                };
+            } else {
+                fetchOpts = {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Accept': 'application/json',
+                        'X-CSRF-TOKEN': csrfToken
+                    },
+                    body: JSON.stringify({
+                        question_id: q.id,
+                        answer: s.answer || null,
+                        reason: s.reason || '',
+                        markers: s.markers || [],
+                        time_spent: s.timeUsed,
+                        is_timeout: Boolean(isTimeout)
+                    })
+                };
+            }
+
+            const res = await fetch(config.saveUrl, fetchOpts);
 
             if (!res.ok) {
                 const errData = await res.json().catch(() => ({}));

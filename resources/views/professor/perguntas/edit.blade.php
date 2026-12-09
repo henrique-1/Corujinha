@@ -271,6 +271,7 @@
             </div>
 
             @include('professor.perguntas.partials._syntactic-analysis-builder')
+            @include('professor.perguntas.partials._programming-builder')
 
             {{-- Bloco 3: Configuração de Marca-Texto & Devolutivas de Comando/Pistas (Exibido apenas em Língua Portuguesa - Descritores) --}}
             <div id="bloco-marca-texto" class="bg-white rounded-2xl p-6 border border-magnolia-200 shadow-xs space-y-5">
@@ -783,6 +784,8 @@
                     mode = 'math';
                 } else if (areaVal !== '' && (areaVal.includes('portugu') || areaVal.includes('língua portuguesa'))) {
                     mode = 'portuguese';
+                } else if (areaVal.includes('programa') || areaVal.includes('computa') || areaVal.includes('informát') || areaVal.includes('informat')) {
+                    mode = 'programming';
                 }
 
                 const blocoMarcaTexto = document.getElementById('bloco-marca-texto');
@@ -791,6 +794,9 @@
                 const syntacticAnswerTypeInput = document.getElementById('syntactic_answer_type_input');
                 const syntacticConfigInput = document.getElementById('syntactic_config_input');
                 const blocoAnaliseSintatica = document.getElementById('bloco-analise-sintatica');
+                const programmingBuilder = document.getElementById('programming-question-builder');
+                const programmingAnswerTypeInput = document.getElementById('programming_answer_type_input');
+                const programmingConfigInput = document.getElementById('programming_config_input');
                 const blocoDissertativa = document.getElementById('bloco-dissertativa');
                 const essayExplanationInput = document.getElementById('essay_expected_answer_explanation');
                 const mathExplanationInput = document.getElementById('expected_answer_explanation');
@@ -811,10 +817,30 @@
                 if (syntacticAnswerTypeInput) syntacticAnswerTypeInput.disabled = true;
                 if (syntacticConfigInput) syntacticConfigInput.disabled = true;
                 if (blocoAnaliseSintatica) blocoAnaliseSintatica.classList.add('hidden');
+                if (programmingBuilder) programmingBuilder.classList.add('hidden');
+                if (programmingAnswerTypeInput) programmingAnswerTypeInput.disabled = true;
+                if (programmingConfigInput) programmingConfigInput.disabled = true;
                 if (essayExplanationInput) essayExplanationInput.disabled = true;
                 if (mathExplanationInput) mathExplanationInput.disabled = false;
 
-                if (mode === 'portuguese') {
+                if (mode === 'programming') {
+                    if (portugueseSubtypeSelector) portugueseSubtypeSelector.classList.add('hidden');
+                    if (generalAnswerTypeSelector) generalAnswerTypeSelector.classList.add('hidden');
+                    generalAnswerTypeRadios.forEach(r => r.disabled = true);
+                    if (mathAnswerTypeSelector) mathAnswerTypeSelector.classList.add('hidden');
+                    mathAnswerTypeRadios.forEach(r => r.disabled = true);
+                    if (blocoRespostaDireta) blocoRespostaDireta.classList.add('hidden');
+                    if (blocoMarcaTexto) blocoMarcaTexto.classList.add('hidden');
+                    if (blocoAlternativas) blocoAlternativas.classList.add('hidden');
+                    if (blocoJustificativa) blocoJustificativa.classList.add('hidden');
+                    if (blocoDissertativa) blocoDissertativa.classList.add('hidden');
+                    if (expectedAnswerInput) expectedAnswerInput.removeAttribute('required');
+                    optionInputs.forEach(i => i.removeAttribute('required'));
+                    optionRadios.forEach(r => r.removeAttribute('required'));
+                    if (programmingBuilder) programmingBuilder.classList.remove('hidden');
+                    if (programmingAnswerTypeInput) programmingAnswerTypeInput.disabled = false;
+                    if (programmingConfigInput) programmingConfigInput.disabled = false;
+                } else if (mode === 'portuguese') {
                     if (portugueseSubtypeSelector) portugueseSubtypeSelector.classList.remove('hidden');
                     if (generalAnswerTypeSelector) generalAnswerTypeSelector.classList.add('hidden');
                     generalAnswerTypeRadios.forEach(r => r.disabled = true);
