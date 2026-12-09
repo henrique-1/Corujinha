@@ -18,7 +18,6 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any, Dict, List, Optional, Tuple
 
 from automata_engine import evaluate_automata_request
-from portugol_transpiler import transpile_portugol_to_python
 
 HOST = os.environ.get("SANDBOX_HOST", "0.0.0.0")
 PORT = int(os.environ.get("SANDBOX_PORT", "4100"))
@@ -71,14 +70,24 @@ def _compile_source(
         return (["python3", "-I", src], None, False)
 
     if language == "portugol":
-        try:
-            py_code = transpile_portugol_to_python(source_code)
-        except Exception as exc:
-            return (None, f"Erro de sintaxe Portugol: {exc}", False)
-        src = os.path.join(workdir, "main.py")
+        src = os.path.join(workdir, "main.por")
         with open(src, "w", encoding="utf-8") as f:
-            f.write(py_code)
-        return (["python3", "-I", src], None, False)
+            f.write(source_code)
+        return (
+            [
+                "java",
+                "-Xmx192m",
+                "-Dfile.encoding=UTF-8",
+                f"-Djava.io.tmpdir={workdir}",
+                "-cp",
+                "/opt/portugol/*:/opt/portugol/lib/*",
+                "br.univali.portugol.Console",
+                "-no-wait",
+                src,
+            ],
+            None,
+            True,
+        )
 
     if language == "nodejs":
         src = os.path.join(workdir, "main.js")
