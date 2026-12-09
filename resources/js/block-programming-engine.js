@@ -276,6 +276,7 @@ export function createBlockProgrammingEditor({
             workspace = Blockly.inject(wsDiv, {
                 toolbox: buildToolbox(),
                 renderer: 'zelos',
+                sounds: true,
                 trashcan: true,
                 grid: { spacing: 20, length: 3, colour: '#e2e8f0', snap: true },
                 zoom: {
