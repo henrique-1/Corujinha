@@ -9,6 +9,7 @@ import { openConfirmDialog } from './dialog-modal';
 import { initEssayEditor } from './rich-text-editor';
 import { renderSyntacticAnalysisPlayer, validateSyntacticAnalysisAnswer } from './syntactic-analysis-player';
 import { renderProgrammingQuestionPlayer } from './programming-question-player';
+import { withViewTransition } from './motion-helpers';
 
 export function initClassroomPlayer() {
     const config = window.__CLASSROOM_DATA__;
@@ -223,7 +224,7 @@ export function initClassroomPlayer() {
             s.started = true;
             s.deadline = Date.now() + s.remaining;
         }
-        render();
+        withViewTransition(() => render());
         window.scrollTo({ top: 0, behavior: 'smooth' });
     }
 

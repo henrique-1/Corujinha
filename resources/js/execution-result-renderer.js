@@ -2,6 +2,8 @@
  * Renderizador amigável de resultados da Sandbox (Programação por Blocos, Código e LFA).
  */
 
+import { animateStaggerIn, animatePulseFeedback } from './motion-helpers';
+
 function escapeHtml(text) {
     return String(text ?? '')
         .replace(/&/g, '&amp;')
@@ -29,6 +31,7 @@ export function renderFriendlyExecutionResult(container, data, mode = 'code_prog
             <pre class="font-mono whitespace-pre-wrap text-rose-100 bg-black/30 p-3 rounded-xl overflow-x-auto">${escapeHtml(data.compilation_error || data.error)}</pre>
         `;
         container.appendChild(errBox);
+        animatePulseFeedback(errBox);
         return;
     }
 
@@ -103,4 +106,5 @@ export function renderFriendlyExecutionResult(container, data, mode = 'code_prog
     });
 
     container.appendChild(list);
+    animateStaggerIn(list.children, { delayStep: 50, duration: 240, y: 10 });
 }

@@ -8,6 +8,12 @@ import { createAutomataEditor } from './automata-editor';
 import { automatonToRegex, regexToAutomaton, regexToLatex } from './automata-converter';
 import { renderFriendlyExecutionResult } from './execution-result-renderer';
 import { renderFormula } from './math-helper';
+import {
+    animatePulseFeedback,
+    animateStaggerIn,
+    renderSandboxSkeleton,
+    withViewTransition,
+} from './motion-helpers';
 
 export function initProgrammingQuestionBuilder() {
     const root = document.getElementById('programming-question-builder');
@@ -44,6 +50,7 @@ export function initProgrammingQuestionBuilder() {
         allow_test_run: initialConfig.allow_test_run ?? true,
         allow_resolution_image: initialConfig.allow_resolution_image ?? true,
         random_cases_count: Number(initialConfig.random_cases_count ?? 3),
+        timeout_ms: Number(initialConfig.timeout_ms ?? 8000),
         random_input_schema: Array.isArray(initialConfig.random_input_schema) ? initialConfig.random_input_schema : [],
         test_cases: Array.isArray(initialConfig.test_cases) ? initialConfig.test_cases : [
             { label: 'Exemplo 1', input: '', expected_output: '', expected_accept: true, is_public: true },
@@ -286,9 +293,25 @@ export function initProgrammingQuestionBuilder() {
     const casesListEl = document.getElementById('pg-test-cases-list');
     const addCaseBtn = document.getElementById('pg-add-test-case');
 
-    const renderCases = () => {
+    const normalizeCase = (tc, idx = 0) => {
+        const inputs = Array.isArray(tc?.inputs) && tc.inputs.length > 0
+            ? tc.inputs.map((v) => String(v ?? ''))
+            : [String(tc?.input ?? '')];
+
+        return {
+            label: tc?.label || `Caso ${idx + 1}`,
+            input: inputs[0] || '',
+            inputs,
+            expected_output: tc?.expected_output ?? '',
+            expected_accept: tc?.expected_accept !== false,
+            is_public: Boolean(tc?.is_public),
+        };
+    };
+
+    const renderCases = (animateLatest = false) => {
         if (!casesListEl) return;
         casesListEl.innerHTML = '';
+        state.test_cases = state.test_cases.map((tc, idx) => normalizeCase(tc, idx));
         state.test_cases.forEach((tc, idx) => {
             const row = document.createElement('div');
             row.className = 'p-3.5 bg-magnolia-50/70 border border-magnolia-200 rounded-2xl space-y-2.5 text-xs';
@@ -330,23 +353,22 @@ export function initProgrammingQuestionBuilder() {
             top.append(lblInput, pubLabel, rmBtn);
             row.appendChild(top);
 
-            const grid = document.createElement('div');
-            grid.className = 'grid grid-cols-1 md:grid-cols-2 gap-2';
-
-            const inArea = document.createElement('textarea');
-            inArea.rows = currentMode === 'formal_automata' ? 3 : 2;
-            inArea.value = tc.input || '';
-            inArea.placeholder = currentMode === 'formal_automata'
-                ? 'Cadeias de entrada (1 por linha ou separadas por vírgula, ex:\nabb\naabb\nbabb)'
-                : 'Entrada (stdin)';
-            inArea.className = 'w-full px-3 py-2 rounded-xl border border-magnolia-300 bg-white font-mono text-cloud-burst-950 focus:border-royal-purple-800 focus:outline-none';
-            inArea.addEventListener('input', () => {
-                tc.input = inArea.value;
-                syncInput();
-            });
-            grid.appendChild(inArea);
-
             if (currentMode === 'formal_automata') {
+                const grid = document.createElement('div');
+                grid.className = 'grid grid-cols-1 md:grid-cols-2 gap-2';
+
+                const inArea = document.createElement('textarea');
+                inArea.rows = 3;
+                inArea.value = tc.input || '';
+                inArea.placeholder = 'Cadeias de entrada (1 por linha ou separadas por vírgula, ex:\nabb\naabb\nbabb)';
+                inArea.className = 'w-full px-3 py-2 rounded-xl border border-magnolia-300 bg-white font-mono text-cloud-burst-950 focus:border-royal-purple-800 focus:outline-none';
+                inArea.addEventListener('input', () => {
+                    tc.input = inArea.value;
+                    tc.inputs = [inArea.value];
+                    syncInput();
+                });
+                grid.appendChild(inArea);
+
                 const accSel = document.createElement('select');
                 accSel.className = 'px-3 py-2 rounded-xl border border-magnolia-300 bg-white text-cloud-burst-950 focus:border-royal-purple-800 focus:outline-none';
                 [
@@ -364,16 +386,93 @@ export function initProgrammingQuestionBuilder() {
                     syncInput();
                 });
                 grid.appendChild(accSel);
+                row.appendChild(grid);
             } else {
-                const outInfo = document.createElement('div');
-                outInfo.className = 'text-slate-500 flex items-center px-2';
-                outInfo.textContent = 'A saída esperada será calculada automaticamente rodando o gabarito do professor.';
-                grid.appendChild(outInfo);
+                const entriesWrap = document.createElement('div');
+                entriesWrap.className = 'space-y-2';
+
+                const entriesHeader = document.createElement('div');
+                entriesHeader.className = 'flex items-center justify-between gap-2 flex-wrap';
+                const entriesHint = document.createElement('span');
+                entriesHint.className = 'text-[11px] font-semibold text-cloud-burst-600';
+                entriesHint.textContent = `Entradas sequenciais deste caso (${tc.inputs.length}) · Cada entrada alimenta um leia()/input() em sequência nesta execução.`;
+
+                const addEntryBtn = document.createElement('button');
+                addEntryBtn.type = 'button';
+                addEntryBtn.textContent = '+ Adicionar Entrada neste Caso';
+                addEntryBtn.className = 'cursor-pointer px-3 py-1 rounded-lg bg-white border border-royal-purple-300 hover:border-royal-purple-600 text-royal-purple-900 text-[11px] font-bold font-heading transition';
+                addEntryBtn.addEventListener('click', () => {
+                    tc.inputs.push('');
+                    tc.input = tc.inputs[0] || '';
+                    renderCases();
+                    syncInput();
+                    const updatedRow = casesListEl.children[idx];
+                    const lastEntry = updatedRow?.querySelector('[data-case-entries]')?.lastElementChild;
+                    if (lastEntry) {
+                        animateStaggerIn([lastEntry], { duration: 200, y: 6 });
+                        lastEntry.querySelector('textarea')?.focus();
+                    }
+                });
+
+                entriesHeader.append(entriesHint, addEntryBtn);
+                entriesWrap.appendChild(entriesHeader);
+
+                const entriesGrid = document.createElement('div');
+                entriesGrid.className = 'space-y-2';
+                entriesGrid.dataset.caseEntries = 'true';
+
+                tc.inputs.forEach((entryVal, entryIdx) => {
+                    const entryRow = document.createElement('div');
+                    entryRow.className = 'flex items-start gap-2';
+
+                    const badge = document.createElement('span');
+                    badge.className = 'shrink-0 mt-2 px-2 py-0.5 rounded-md bg-royal-purple-100 text-royal-purple-900 font-mono text-[11px] font-bold';
+                    badge.textContent = `#${entryIdx + 1}`;
+
+                    const inArea = document.createElement('textarea');
+                    inArea.rows = 2;
+                    inArea.value = entryVal || '';
+                    inArea.placeholder = `Entrada ${entryIdx + 1} (stdin)`;
+                    inArea.className = 'flex-1 w-full px-3 py-2 rounded-xl border border-magnolia-300 bg-white font-mono text-cloud-burst-950 focus:border-royal-purple-800 focus:outline-none';
+                    inArea.addEventListener('input', () => {
+                        tc.inputs[entryIdx] = inArea.value;
+                        if (entryIdx === 0) {
+                            tc.input = inArea.value;
+                        }
+                        syncInput();
+                    });
+
+                    entryRow.append(badge, inArea);
+
+                    if (tc.inputs.length > 1) {
+                        const rmEntryBtn = document.createElement('button');
+                        rmEntryBtn.type = 'button';
+                        rmEntryBtn.title = 'Remover entrada';
+                        rmEntryBtn.textContent = '×';
+                        rmEntryBtn.className = 'cursor-pointer shrink-0 mt-1.5 w-7 h-7 rounded-lg border border-rose-200 bg-white hover:bg-rose-50 text-rose-600 font-bold text-sm flex items-center justify-center transition';
+                        rmEntryBtn.addEventListener('click', () => {
+                            tc.inputs.splice(entryIdx, 1);
+                            tc.input = tc.inputs[0] || '';
+                            renderCases();
+                            syncInput();
+                        });
+                        entryRow.appendChild(rmEntryBtn);
+                    }
+
+                    entriesGrid.appendChild(entryRow);
+                });
+
+                entriesWrap.appendChild(entriesGrid);
+                row.appendChild(entriesWrap);
             }
 
-            row.appendChild(grid);
             casesListEl.appendChild(row);
         });
+
+        if (animateLatest && casesListEl.lastElementChild) {
+            animateStaggerIn([casesListEl.lastElementChild], { duration: 240, y: 8 });
+            animatePulseFeedback(casesListEl.lastElementChild);
+        }
     };
 
     if (addCaseBtn) {
@@ -381,11 +480,12 @@ export function initProgrammingQuestionBuilder() {
             state.test_cases.push({
                 label: `Caso ${state.test_cases.length + 1}`,
                 input: '',
+                inputs: [''],
                 expected_output: '',
                 expected_accept: true,
                 is_public: false,
             });
-            renderCases();
+            renderCases(true);
             syncInput();
         });
     }
@@ -468,19 +568,30 @@ export function initProgrammingQuestionBuilder() {
         addRandomParamBtn.addEventListener('click', () => {
             state.random_input_schema.push({ type: 'int', min: 1, max: 100 });
             renderRandomSchemas();
+            if (randomSchemaList?.lastElementChild) {
+                animateStaggerIn([randomSchemaList.lastElementChild], { duration: 200, y: 6 });
+            }
             syncInput();
         });
     }
 
-    // Troca de subtipo (blocos / código / autômatos)
+    // Troca de subtipo (blocos / código / autômatos) com View Transitions API
     const subtypeRadios = document.querySelectorAll('input[name="programming_subtype"]');
-    const updateModeVisibility = () => {
-        document.getElementById('pg-section-blocks')?.classList.toggle('hidden', currentMode !== 'block_programming');
-        document.getElementById('pg-section-code')?.classList.toggle('hidden', currentMode !== 'code_programming');
-        document.getElementById('pg-section-automata')?.classList.toggle('hidden', currentMode !== 'formal_automata');
-        document.getElementById('pg-random-schema-box')?.classList.toggle('hidden', currentMode === 'formal_automata');
-        renderCases();
-        syncInput();
+    const updateModeVisibility = (useTransition = false) => {
+        const apply = () => {
+            document.getElementById('pg-section-blocks')?.classList.toggle('hidden', currentMode !== 'block_programming');
+            document.getElementById('pg-section-code')?.classList.toggle('hidden', currentMode !== 'code_programming');
+            document.getElementById('pg-section-automata')?.classList.toggle('hidden', currentMode !== 'formal_automata');
+            document.getElementById('pg-random-schema-box')?.classList.toggle('hidden', currentMode === 'formal_automata');
+            renderCases();
+            syncInput();
+        };
+
+        if (useTransition) {
+            withViewTransition(apply);
+        } else {
+            apply();
+        }
     };
 
     subtypeRadios.forEach((radio) => {
@@ -490,7 +601,7 @@ export function initProgrammingQuestionBuilder() {
         radio.addEventListener('change', () => {
             if (radio.checked) {
                 currentMode = radio.value;
-                updateModeVisibility();
+                updateModeVisibility(true);
             }
         });
     });
@@ -501,8 +612,14 @@ export function initProgrammingQuestionBuilder() {
     if (testBtn && testOutput) {
         testBtn.addEventListener('click', async () => {
             testBtn.disabled = true;
-            testOutput.classList.remove('hidden');
-            testOutput.textContent = 'Executando gabarito na sandbox isolada...';
+            const totalEntries = state.test_cases.reduce((sum, tc) => {
+                const count = Array.isArray(tc?.inputs) && tc.inputs.length > 0 ? tc.inputs.length : 1;
+                return sum + count;
+            }, 0);
+            renderSandboxSkeleton(testOutput, {
+                dark: false,
+                rows: Math.max(1, Math.min(3, totalEntries || 1)),
+            });
             try {
                 const res = await fetch(root.dataset.testUrl, {
                     method: 'POST',

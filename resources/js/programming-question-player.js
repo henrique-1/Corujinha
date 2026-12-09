@@ -9,6 +9,7 @@ import { createAutomataEditor } from './automata-editor';
 import { automatonToRegex, regexToAutomaton, regexToLatex } from './automata-converter';
 import { renderFriendlyExecutionResult } from './execution-result-renderer';
 import { renderFormula } from './math-helper';
+import { createWorkspaceSkeletonOverlay, renderSandboxSkeleton } from './motion-helpers';
 
 export function renderProgrammingQuestionPlayer({
     container,
@@ -224,12 +225,19 @@ export function renderProgrammingQuestionPlayer({
         title.textContent = 'Exemplos Públicos:';
         samplesBox.appendChild(title);
 
-        cfg.public_test_cases.forEach((tc) => {
+        cfg.public_test_cases.forEach((tc, tcIdx) => {
+            const caseInputs = Array.isArray(tc.inputs) && tc.inputs.length > 0
+                ? tc.inputs
+                : [tc.input ?? ''];
             const line = document.createElement('div');
             line.className = 'font-mono bg-white px-2.5 py-1.5 rounded border border-slate-200';
+            const inputsFormatted = caseInputs.length > 1
+                ? caseInputs.map((val, i) => `Entrada ${i + 1}: "${val}"`).join(' | ')
+                : `Entrada: "${caseInputs[0]}"`;
+            const labelPrefix = tc.label ? `[${tc.label}] ` : (cfg.public_test_cases.length > 1 ? `[Exemplo ${tcIdx + 1}] ` : '');
             line.textContent = tc.expected_output
-                ? `Entrada: "${tc.input}" → Saída esperada: "${tc.expected_output}"`
-                : `Entrada: "${tc.input}"`;
+                ? `${labelPrefix}${inputsFormatted} → Saída esperada: "${tc.expected_output}"`
+                : `${labelPrefix}${inputsFormatted}`;
             samplesBox.appendChild(line);
         });
         container.appendChild(samplesBox);
@@ -261,8 +269,7 @@ export function renderProgrammingQuestionPlayer({
         testBtn.addEventListener('click', async () => {
             testBtn.disabled = true;
             testBtn.textContent = 'Executando...';
-            outDiv.classList.remove('hidden');
-            outDiv.innerHTML = '<div class="text-xs font-mono text-slate-300">Executando na sandbox isolada...</div>';
+            renderSandboxSkeleton(outDiv, { dark: true, rows: 2 });
 
             try {
                 const bodyPayload = {

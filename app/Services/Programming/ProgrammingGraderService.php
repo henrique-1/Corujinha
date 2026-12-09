@@ -41,8 +41,13 @@ class ProgrammingGraderService
                 if (! is_array($case) || ! (bool) ($case['is_public'] ?? false)) {
                     continue;
                 }
-                $inputs[] = (string) ($case['input'] ?? '');
-                $labels[] = (string) ($case['label'] ?? 'Exemplo '.($index + 1));
+                $baseLabel = trim((string) ($case['label'] ?? ''));
+                if ($baseLabel === '') {
+                    $baseLabel = 'Exemplo '.($index + 1);
+                }
+                $caseInputs = $this->extractCaseInputs($case);
+                $inputs[] = implode("\n", $caseInputs);
+                $labels[] = $baseLabel;
             }
         }
 
@@ -51,7 +56,8 @@ class ProgrammingGraderService
             $labels[] = 'Execução sem entrada';
         }
 
-        $timeoutMs = max(500, min(10000, (int) ($config['timeout_ms'] ?? 3000)));
+        $defaultTimeoutMs = in_array($language, ['portugol', 'java'], true) ? 8000 : 5000;
+        $timeoutMs = max(500, min(20000, (int) ($config['timeout_ms'] ?? $defaultTimeoutMs)));
         $response = $this->runner->executeBatch($language, $studentCode, $inputs, $timeoutMs);
 
         $results = [];
@@ -114,11 +120,16 @@ class ProgrammingGraderService
             if (! is_array($case)) {
                 continue;
             }
-            $inputs[] = (string) ($case['input'] ?? '');
+            $baseLabel = trim((string) ($case['label'] ?? ''));
+            if ($baseLabel === '') {
+                $baseLabel = 'Caso '.($index + 1);
+            }
+            $caseInputs = $this->extractCaseInputs($case);
+            $inputs[] = implode("\n", $caseInputs);
             $casesMeta[] = [
                 'type' => 'fixed',
                 'is_public' => (bool) ($case['is_public'] ?? false),
-                'label' => (string) ($case['label'] ?? 'Caso '.($index + 1)),
+                'label' => $baseLabel,
                 'fallback_expected' => isset($case['expected_output']) ? (string) $case['expected_output'] : null,
             ];
         }
@@ -148,7 +159,8 @@ class ProgrammingGraderService
             ];
         }
 
-        $timeoutMs = max(500, min(10000, (int) ($config['timeout_ms'] ?? 3000)));
+        $defaultTimeoutMs = in_array($language, ['portugol', 'java'], true) ? 8000 : 5000;
+        $timeoutMs = max(500, min(20000, (int) ($config['timeout_ms'] ?? $defaultTimeoutMs)));
         $ignoreCase = (bool) ($config['ignore_case'] ?? false);
 
         $teacherRun = trim($teacherCode) !== ''
@@ -288,5 +300,20 @@ class ProgrammingGraderService
         $trimmed = trim(implode("\n", $lines));
 
         return $ignoreCase ? mb_strtolower($trimmed) : $trimmed;
+    }
+
+    /**
+     * Extrai a lista normalizada de entradas de um caso de teste fixo.
+     *
+     * @param  array<string, mixed>  $case
+     * @return array<int, string>
+     */
+    private function extractCaseInputs(array $case): array
+    {
+        if (isset($case['inputs']) && is_array($case['inputs']) && $case['inputs'] !== []) {
+            return array_values(array_map(static fn (mixed $item): string => (string) $item, $case['inputs']));
+        }
+
+        return [(string) ($case['input'] ?? '')];
     }
 }

@@ -16,7 +16,7 @@ it('grades teacher vs student outputs including random inputs and detects hardco
     // Chamada 1: código do professor (entradas ['2', '42'])
     $runner->shouldReceive('executeBatch')
         ->once()
-        ->with('python', 'x = int(input()); print(x * 2)', ['2', '42'], 3000)
+        ->with('python', 'x = int(input()); print(x * 2)', ['2', '42'], 5000)
         ->andReturn([
             'ok' => true,
             'compilation_error' => null,
@@ -29,7 +29,7 @@ it('grades teacher vs student outputs including random inputs and detects hardco
     // Chamada 2: código do aluno tentando burlar com print(4) fixo
     $runner->shouldReceive('executeBatch')
         ->once()
-        ->with('python', 'print(4)', ['2', '42'], 3000)
+        ->with('python', 'print(4)', ['2', '42'], 5000)
         ->andReturn([
             'ok' => true,
             'compilation_error' => null,
@@ -67,7 +67,7 @@ it('runs only student code on testStudentOnly without executing teacher code', f
 
     $runner->shouldReceive('executeBatch')
         ->once()
-        ->with('portugol', 'programa { funcao inicio() { escreva("ok") } }', ['entrada1'], 3000)
+        ->with('portugol', 'programa { funcao inicio() { escreva("ok") } }', ['entrada1'], 8000)
         ->andReturn([
             'ok' => true,
             'compilation_error' => null,

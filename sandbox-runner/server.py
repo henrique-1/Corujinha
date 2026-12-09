@@ -169,7 +169,7 @@ def execute_batch(payload: Dict[str, Any]) -> Dict[str, Any]:
     language = str(payload.get("language", "python")).lower()
     source_code = str(payload.get("source_code", ""))
     inputs: List[str] = [str(x) for x in payload.get("inputs", [""])]
-    timeout_ms = max(500, min(10000, int(payload.get("timeout_ms", 3000))))
+    timeout_ms = max(500, min(20000, int(payload.get("timeout_ms", 8000))))
     memory_mb = max(64, min(512, int(payload.get("memory_limit_mb", 128))))
 
     workdir = tempfile.mkdtemp(prefix="corujinha_run_")
@@ -184,7 +184,7 @@ def execute_batch(payload: Dict[str, Any]) -> Dict[str, Any]:
 
         results = []
         timeout_sec = timeout_ms / 1000.0
-        cpu_sec = max(1, int(timeout_sec) + 1)
+        cpu_sec = max(2, int(timeout_sec) + 2)
 
         for stdin_data in inputs:
             t0 = time.monotonic()

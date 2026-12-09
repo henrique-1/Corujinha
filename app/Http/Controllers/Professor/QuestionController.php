@@ -874,8 +874,16 @@ class QuestionController extends Controller
             $inputs = [];
             $labels = [];
             foreach ((array) ($config['test_cases'] ?? []) as $idx => $c) {
-                $inputs[] = (string) ($c['input'] ?? '');
-                $labels[] = (string) ($c['label'] ?? 'Caso '.($idx + 1));
+                if (! is_array($c)) {
+                    continue;
+                }
+                $baseLabel = trim((string) ($c['label'] ?? ''));
+                if ($baseLabel === '') {
+                    $baseLabel = 'Caso '.($idx + 1);
+                }
+                $caseInputs = $this->extractProgrammingCaseInputs($c);
+                $inputs[] = implode("\n", $caseInputs);
+                $labels[] = $baseLabel;
             }
 
             $randomCount = max(0, min(15, (int) ($config['random_cases_count'] ?? 0)));
@@ -894,11 +902,14 @@ class QuestionController extends Controller
                 $labels = ['Execução padrão'];
             }
 
+            $defaultTimeoutMs = in_array($language, ['portugol', 'java'], true) ? 8000 : 5000;
+            $timeoutMs = max(500, min(20000, (int) ($config['timeout_ms'] ?? $defaultTimeoutMs)));
+
             $result = app(SandboxRunnerClient::class)->executeBatch(
                 $language,
                 $code,
                 $inputs,
-                (int) ($config['timeout_ms'] ?? 3000)
+                $timeoutMs
             );
 
             if (isset($result['results']) && is_array($result['results'])) {
@@ -939,9 +950,11 @@ class QuestionController extends Controller
             if (! is_array($case)) {
                 continue;
             }
+            $caseInputs = $this->extractProgrammingCaseInputs($case);
             $testCases[] = [
                 'label' => mb_substr(trim((string) ($case['label'] ?? '')), 0, 80),
-                'input' => (string) ($case['input'] ?? ''),
+                'input' => $caseInputs[0],
+                'inputs' => $caseInputs,
                 'expected_output' => isset($case['expected_output']) ? (string) $case['expected_output'] : null,
                 'expected_accept' => isset($case['expected_accept']) ? (bool) $case['expected_accept'] : null,
                 'expected_tape' => isset($case['expected_tape']) ? (string) $case['expected_tape'] : null,
@@ -953,7 +966,7 @@ class QuestionController extends Controller
             'allow_test_run' => (bool) ($data['allow_test_run'] ?? true),
             'allow_resolution_image' => (bool) ($data['allow_resolution_image'] ?? true),
             'random_cases_count' => max(0, min(30, (int) ($data['random_cases_count'] ?? 0))),
-            'timeout_ms' => max(500, min(10000, (int) ($data['timeout_ms'] ?? 3000))),
+            'timeout_ms' => max(500, min(20000, (int) ($data['timeout_ms'] ?? 8000))),
             'ignore_case' => (bool) ($data['ignore_case'] ?? false),
             'test_cases' => $testCases,
         ];
@@ -1018,5 +1031,20 @@ class QuestionController extends Controller
             'teacher_automaton' => $data['teacher_automaton'] ?? null,
             'check_formal_equivalence' => (bool) ($data['check_formal_equivalence'] ?? true),
         ]);
+    }
+
+    /**
+     * Extrai a lista normalizada de entradas de um caso de teste (com retrocompatibilidade para `input` único).
+     *
+     * @param  array<string, mixed>  $case
+     * @return array<int, string>
+     */
+    private function extractProgrammingCaseInputs(array $case): array
+    {
+        if (isset($case['inputs']) && is_array($case['inputs']) && $case['inputs'] !== []) {
+            return array_values(array_map(static fn (mixed $item): string => (string) $item, $case['inputs']));
+        }
+
+        return [(string) ($case['input'] ?? '')];
     }
 }

@@ -450,9 +450,13 @@ class Question extends Model
                 continue;
             }
             if ((bool) ($case['is_public'] ?? false)) {
+                $caseInputs = isset($case['inputs']) && is_array($case['inputs']) && $case['inputs'] !== []
+                    ? array_values(array_map(static fn (mixed $item): string => (string) $item, $case['inputs']))
+                    : [(string) ($case['input'] ?? '')];
                 $publicTestCases[] = [
                     'label' => (string) ($case['label'] ?? ''),
-                    'input' => (string) ($case['input'] ?? ''),
+                    'input' => $caseInputs[0],
+                    'inputs' => $caseInputs,
                     'expected_output' => (string) ($case['expected_output'] ?? ''),
                 ];
             }

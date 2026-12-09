@@ -17,11 +17,16 @@ export default defineConfig({
                     weights: [400, 600, 700],
                     preload: false,
                 }),
+                bunny('JetBrains Mono', {
+                    weights: [400, 500, 600, 700, 800],
+                    preload: false,
+                }),
             ],
         }),
         tailwindcss(),
     ],
     server: {
+        host: 'localhost',
         cors: true,
         watch: {
             ignored: ['**/storage/framework/views/**'],

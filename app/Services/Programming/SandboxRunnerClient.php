@@ -37,7 +37,7 @@ class SandboxRunnerClient
         string $language,
         string $sourceCode,
         array $inputs,
-        int $timeoutMs = 3000,
+        int $timeoutMs = 8000,
         int $memoryLimitMb = 128
     ): array {
         $payload = [
@@ -70,7 +70,7 @@ class SandboxRunnerClient
     {
         $baseUrl = rtrim((string) config('services.sandbox_runner.url', 'http://127.0.0.1:4100'), '/');
         $secret = (string) config('services.sandbox_runner.secret', '');
-        $timeout = max(5, (int) config('services.sandbox_runner.timeout_seconds', 20));
+        $timeout = max(5, (int) config('services.sandbox_runner.timeout_seconds', 45));
 
         $body = json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
         $headers = [

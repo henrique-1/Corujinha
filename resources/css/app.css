@@ -110,51 +110,7 @@
     --color-brand-pink: var(--color-shocking-pink-500);
 }
 
-/* Fontes customizadas - JetBrains Mono */
-@font-face {
-    font-family: 'JetBrains Mono';
-    src: url('/fonts/JetBrains Mono/JetBrainsMono-Regular.woff2') format('woff2'),
-         url('/fonts/JetBrainsMono/JetBrainsMono-Regular.woff2') format('woff2');
-    font-weight: 400;
-    font-style: normal;
-    font-display: swap;
-}
-
-@font-face {
-    font-family: 'JetBrains Mono';
-    src: url('/fonts/JetBrains Mono/JetBrainsMono-Medium.woff2') format('woff2'),
-         url('/fonts/JetBrainsMono/JetBrainsMono-Medium.woff2') format('woff2');
-    font-weight: 500;
-    font-style: normal;
-    font-display: swap;
-}
-
-@font-face {
-    font-family: 'JetBrains Mono';
-    src: url('/fonts/JetBrains Mono/JetBrainsMono-SemiBold.woff2') format('woff2'),
-         url('/fonts/JetBrainsMono/JetBrainsMono-SemiBold.woff2') format('woff2');
-    font-weight: 600;
-    font-style: normal;
-    font-display: swap;
-}
-
-@font-face {
-    font-family: 'JetBrains Mono';
-    src: url('/fonts/JetBrains Mono/JetBrainsMono-Bold.woff2') format('woff2'),
-         url('/fonts/JetBrainsMono/JetBrainsMono-Bold.woff2') format('woff2');
-    font-weight: 700;
-    font-style: normal;
-    font-display: swap;
-}
-
-@font-face {
-    font-family: 'JetBrains Mono';
-    src: url('/fonts/JetBrains Mono/JetBrainsMono-ExtraBold.woff2') format('woff2'),
-         url('/fonts/JetBrainsMono/JetBrainsMono-ExtraBold.woff2') format('woff2');
-    font-weight: 800 900;
-    font-style: normal;
-    font-display: swap;
-}
+/* JetBrains Mono gerenciada via laravel-vite-plugin/fonts */
 
 .font-mono, .font-jetbrains {
     font-family: var(--font-mono);
@@ -287,7 +243,29 @@ dialog::backdrop {
     background-color: var(--color-royal-purple-50);
 }
 
-/* Native <dialog> modal scroll containment & backdrop */
+/* Native <dialog> modal scroll containment, backdrop & @starting-style animation */
+dialog {
+    opacity: 0;
+    transform: translateY(8px) scale(0.97);
+    transition:
+        opacity 200ms cubic-bezier(0.22, 1, 0.36, 1),
+        transform 200ms cubic-bezier(0.22, 1, 0.36, 1),
+        display 200ms allow-discrete,
+        overlay 200ms allow-discrete;
+}
+
+dialog[open] {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+}
+
+@starting-style {
+    dialog[open] {
+        opacity: 0;
+        transform: translateY(8px) scale(0.97);
+    }
+}
+
 dialog:modal {
     overscroll-behavior: contain;
 }
@@ -295,6 +273,81 @@ dialog:modal {
 dialog::backdrop {
     overflow: hidden;
     overscroll-behavior: contain;
+    background-color: rgba(46, 28, 89, 0);
+    backdrop-filter: blur(0px);
+    transition:
+        background-color 200ms ease-out,
+        backdrop-filter 200ms ease-out,
+        display 200ms allow-discrete,
+        overlay 200ms allow-discrete;
+}
+
+dialog[open]::backdrop {
     background-color: rgba(46, 28, 89, 0.55);
     backdrop-filter: blur(2px);
+}
+
+@starting-style {
+    dialog[open]::backdrop {
+        background-color: rgba(46, 28, 89, 0);
+        backdrop-filter: blur(0px);
+    }
+}
+
+/* Native MPA View Transitions API */
+@view-transition {
+    navigation: auto;
+}
+
+::view-transition-old(root),
+::view-transition-new(root) {
+    animation-duration: 200ms;
+    animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Corujinha Skeleton Shimmer */
+@keyframes corujinha-shimmer {
+    0% {
+        background-position: 200% 0;
+    }
+    100% {
+        background-position: -200% 0;
+    }
+}
+
+.corujinha-skeleton {
+    background: linear-gradient(
+        90deg,
+        var(--color-magnolia-100) 20%,
+        var(--color-royal-purple-100) 50%,
+        var(--color-magnolia-100) 80%
+    );
+    background-size: 200% 100%;
+    animation: corujinha-shimmer 1.35s ease-in-out infinite;
+}
+
+.corujinha-skeleton-dark {
+    background: linear-gradient(
+        90deg,
+        rgba(51, 65, 85, 0.65) 20%,
+        rgba(98, 59, 174, 0.45) 50%,
+        rgba(51, 65, 85, 0.65) 80%
+    );
+    background-size: 200% 100%;
+    animation: corujinha-shimmer 1.35s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    dialog,
+    dialog::backdrop,
+    ::view-transition-old(root),
+    ::view-transition-new(root) {
+        transition: none !important;
+        animation: none !important;
+    }
+
+    .corujinha-skeleton,
+    .corujinha-skeleton-dark {
+        animation: none !important;
+    }
 }

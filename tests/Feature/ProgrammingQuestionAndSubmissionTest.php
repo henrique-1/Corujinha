@@ -6,6 +6,7 @@ use App\Models\Question;
 use App\Models\StudentAnswer;
 use App\Models\StudentAttempt;
 use App\Models\User;
+use App\Services\Programming\ProgrammingGraderService;
 use App\Services\Programming\SandboxRunnerClient;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -127,4 +128,97 @@ it('submits formal automata answer with complementary photo and grades via isola
         ->and($saved->is_correct_initial)->toBeTrue()
         ->and($saved->score)->toBe(2.0)
         ->and($saved->resolution_image_path)->not->toBeNull();
+});
+
+test('caso de teste fixo com N entradas sequenciais compõe um único caso de execução e correção', function () {
+    $capturedBatches = [];
+    $mockRunner = Mockery::mock(SandboxRunnerClient::class);
+    $mockRunner->shouldReceive('executeBatch')
+        ->andReturnUsing(function (string $language, string $code, array $inputs) use (&$capturedBatches): array {
+            $capturedBatches[] = $inputs;
+
+            return [
+                'ok' => true,
+                'compilation_error' => null,
+                'results' => array_map(static function (string $in): array {
+                    $nums = array_map('intval', preg_split('/\s+/', trim($in)) ?: []);
+
+                    return [
+                        'stdout' => (string) array_sum($nums),
+                        'stderr' => '',
+                        'exit_code' => 0,
+                        'timed_out' => false,
+                        'execution_time_ms' => 12,
+                    ];
+                }, $inputs),
+            ];
+        });
+    $this->app->instance(SandboxRunnerClient::class, $mockRunner);
+
+    $professor = User::factory()->create(['role' => 'professor', 'status' => 'active']);
+
+    $testResponse = $this->actingAs($professor)->postJson(route('professor.perguntas.test_programming'), [
+        'answer_type' => 'code_programming',
+        'programming_config' => [
+            'language' => 'portugol',
+            'teacher_code' => 'programa { funcao inicio() { inteiro a, b leia(a, b) escreva(a + b) } }',
+            'random_cases_count' => 0,
+            'test_cases' => [
+                [
+                    'label' => 'Caso Soma Simples',
+                    'inputs' => ['3', '5'],
+                    'is_public' => true,
+                ],
+                [
+                    'label' => 'Caso Soma Maior',
+                    'inputs' => ['10', '20'],
+                    'is_public' => false,
+                ],
+            ],
+        ],
+    ]);
+
+    $testResponse->assertOk()
+        ->assertJsonPath('ok', true)
+        ->assertJsonCount(2, 'results')
+        ->assertJsonPath('results.0.label', 'Caso Soma Simples')
+        ->assertJsonPath('results.0.stdout', '8')
+        ->assertJsonPath('results.1.label', 'Caso Soma Maior')
+        ->assertJsonPath('results.1.stdout', '30');
+
+    expect($capturedBatches[0])->toBe(["3\n5", "10\n20"]);
+
+    $question = new Question([
+        'area' => 'Programação e Computação',
+        'answer_type' => 'code_programming',
+        'prompt' => 'Leia dois inteiros e imprima a soma.',
+        'programming_config' => [
+            'language' => 'portugol',
+            'teacher_code' => 'programa { funcao inicio() { inteiro a, b leia(a, b) escreva(a + b) } }',
+            'random_cases_count' => 0,
+            'test_cases' => [
+                [
+                    'label' => 'Caso Soma Simples',
+                    'inputs' => ['3', '5'],
+                    'is_public' => true,
+                ],
+                [
+                    'label' => 'Caso Soma Maior',
+                    'inputs' => ['10', '20'],
+                    'is_public' => false,
+                ],
+            ],
+        ],
+    ]);
+
+    $serialized = $question->toPlayerProgrammingConfig();
+    expect($serialized['public_test_cases'][0]['inputs'] ?? null)->toBe(['3', '5']);
+
+    $gradeResult = app(ProgrammingGraderService::class)
+        ->grade($question, 'programa { funcao inicio() { inteiro a, b leia(a, b) escreva(a + b) } }', 2.0);
+
+    expect($gradeResult['is_correct'])->toBeTrue()
+        ->and($gradeResult['passed_count'])->toBe(2)
+        ->and($gradeResult['total_count'])->toBe(2)
+        ->and($gradeResult['score'])->toBe(2.0);
 });
